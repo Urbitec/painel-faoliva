@@ -1,0 +1,363 @@
+"""Painel Engenharia — F A Oliva.
+
+Portal dos painéis da Engenharia com login do AD e dados guardados no servidor.
+"""
+import gzip
+import json
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import desc, func, select
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import auth, bundle, config, kv
+from .db import init, kv as kv_t, kv_log, politica, usuarios, versoes, engine
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("painel")
+
+@asynccontextmanager
+async def _vida(app):
+    init()
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    yield
+
+
+app = FastAPI(title="Painel Engenharia", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_vida)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY, session_cookie="pe_sessao",
+                   max_age=config.SESSAO_MAX_HORAS * 3600, same_site="lax", https_only=config.COOKIE_SEGURO)
+
+
+@app.middleware("http")
+async def cabecalhos(request: Request, call_next):
+    resp = await call_next(request)
+    p = request.url.path
+    if p.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"
+    elif "Cache-Control" not in resp.headers:
+        resp.headers["Cache-Control"] = "no-cache"   # sempre confere se mudou (ETag), sem baixar de novo
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    return resp
+
+
+app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
+
+
+def _html_estatico(nome: str) -> HTMLResponse:
+    return HTMLResponse((config.STATIC_DIR / nome).read_text(encoding="utf-8"))
+
+
+def _servir_versao(request: Request, nome: str) -> Response:
+    vid = bundle.versao_ativa()
+    if not vid:
+        return None
+    etag = f'"v{vid}-{nome}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    corpo = bundle.ler_arquivo(vid, nome)
+    if corpo is None:
+        return None
+    return Response(corpo, media_type="text/html; charset=utf-8", headers={"ETag": etag})
+
+
+# ---------------- páginas ----------------
+
+@app.get("/", include_in_schema=False)
+def inicio(request: Request):
+    if not auth.usuario_atual(request):
+        return RedirectResponse("/login")
+    r = _servir_versao(request, "shell.html")
+    if r is None:
+        return _html_estatico("sem_versao.html")
+    return r
+
+
+@app.get("/p/{key}", include_in_schema=False)
+def painel(key: str, request: Request):
+    auth.exigir(request)
+    if not key.replace("_", "").replace("-", "").isalnum():
+        raise HTTPException(404)
+    r = _servir_versao(request, f"p/{key}.html")
+    if r is None:
+        raise HTTPException(404, "Painel não encontrado na versão publicada.")
+    return r
+
+
+@app.get("/login", include_in_schema=False)
+def pagina_login(request: Request):
+    if auth.usuario_atual(request, renovar=False):
+        return RedirectResponse("/")
+    return _html_estatico("login.html")
+
+
+@app.get("/logout", include_in_schema=False)
+def sair(request: Request, motivo: str = ""):
+    request.session.clear()
+    return RedirectResponse("/login" + ("?motivo=" + motivo if motivo else ""))
+
+
+@app.get("/admin", include_in_schema=False)
+def pagina_admin(request: Request):
+    u = auth.usuario_atual(request)
+    if not u:
+        return RedirectResponse("/login?next=/admin")
+    if u["perfil"] != "admin":
+        return RedirectResponse("/")
+    return _html_estatico("admin.html")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(config.STATIC_DIR / "favicon.ico", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/apple-touch-icon.png", include_in_schema=False)
+def apple_icon():
+    return FileResponse(config.STATIC_DIR / "apple-touch-icon.png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/logo.png", include_in_schema=False)
+def logo():
+    vid = bundle.versao_ativa()
+    if vid and (bundle.pasta_versao(vid) / "logo.png").exists():
+        return FileResponse(bundle.pasta_versao(vid) / "logo.png")
+    return FileResponse(config.STATIC_DIR / "logo.png")
+
+
+# ---------------- sessão ----------------
+
+@app.post("/api/login")
+def api_login(request: Request, dados: dict = Body(...)):
+    try:
+        u = auth.autenticar(dados.get("username", ""), dados.get("senha", ""))
+    except auth.ErroLogin as e:
+        log.info("login recusado: %s (%s)", dados.get("username"), e)
+        raise HTTPException(401, str(e)) from e
+    auth.abrir_sessao(request, u)
+    log.info("login: %s (%s)", u["username"], u["perfil"])
+    return {"ok": True, "nome": u["nome"]}
+
+
+@app.post("/api/ping")
+def api_ping(request: Request):
+    auth.exigir(request)  # usuário mexeu na tela: renova o tempo de inatividade
+    return {"ok": True}
+
+
+@app.get("/api/me")
+def api_me(request: Request):
+    return auth.exigir(request, renovar=False)
+
+
+@app.get("/api/boot.js", include_in_schema=False)
+def boot_js(request: Request):
+    u = auth.usuario_atual(request, renovar=False)
+    if not u:
+        js = "window.__PE=null;try{(window.top||window).location.href='/login?motivo=expirou';}catch(e){}"
+        return Response(js, media_type="application/javascript")
+    pol = kv.politicas()
+    dados = {
+        "usuario": u["username"], "nome": u["nome"], "perfil": u["perfil"],
+        "perfilNome": config.PERFIS.get(u["perfil"], u["perfil"]),
+        "politica": pol, "inatividadeMin": config.INATIVIDADE_MIN, "versao": bundle.versao_ativa(),
+    }
+    js = ("window.__PE=" + json.dumps(dados, ensure_ascii=False) + ";"
+          "window.__PE.admin=function(){return window.__PE.perfil==='admin';};"
+          "window.__PE.podeGravar=function(b){var p=window.__PE.perfil;if(p==='admin')return true;"
+          "return p==='editor'&&window.__PE.politica[b]==='editor';};")
+    return Response(js, media_type="application/javascript")
+
+
+# ---------------- dados dos painéis ----------------
+
+@app.get("/api/kv")
+def api_kv_ler(request: Request, banco: str, store: str, chave: str):
+    auth.exigir(request, renovar=False)
+    valor, ver = kv.ler(banco, store, chave)
+    return {"versao": ver, "valor": valor}
+
+
+@app.get("/api/kv/versoes")
+def api_kv_versoes(request: Request, bancos: str = Query("")):
+    auth.exigir(request, renovar=False)  # consulta automática não conta como atividade
+    lista = [b for b in bancos.split(",") if b][:20]
+    return kv.versoes(lista) if lista else {}
+
+
+@app.put("/api/kv")
+async def api_kv_gravar(request: Request):
+    u = auth.exigir(request)
+    corpo = await request.body()
+    if request.headers.get("content-encoding") == "gzip":
+        corpo = gzip.decompress(corpo)
+    d = json.loads(corpo)
+    banco, store, chave, ops = d.get("banco"), d.get("store"), d.get("chave"), d.get("ops") or []
+    if not (banco and store and chave is not None) or not isinstance(ops, list):
+        raise HTTPException(400, "Requisição inválida.")
+    chave = str(chave)
+    if not kv.pode_gravar(u["perfil"], banco):
+        raise HTTPException(403, "Seu perfil é somente leitura neste painel.")
+    if u["perfil"] != "admin" and any(not o.get("p") for o in ops) and kv.existe(banco, store, chave):
+        raise HTTPException(403, "Substituir a base inteira é só para o administrador.")
+    if not ops:
+        _, ver = kv.ler(banco, store, chave)
+        return {"versao": ver, "outros": False}
+    try:
+        ver, outros = kv.gravar(banco, store, chave, ops, u["username"], d.get("base_versao"))
+    except kv.OpInvalida as e:
+        raise HTTPException(400, f"Alteração inválida: {e}") from e
+    return {"versao": ver, "outros": outros}
+
+
+@app.delete("/api/kv")
+def api_kv_apagar(request: Request, banco: str, store: str, chave: str):
+    u = auth.exigir(request)
+    if u["perfil"] != "admin":
+        raise HTTPException(403, "Só o administrador pode apagar a base.")
+    kv.apagar(banco, store, chave, u["username"])
+    return {"ok": True}
+
+
+# ---------------- administração ----------------
+
+def _admin(request: Request):
+    return auth.exigir(request, "admin")
+
+
+@app.get("/api/admin/usuarios")
+def adm_usuarios(request: Request):
+    _admin(request)
+    with engine.connect() as c:
+        rows = c.execute(select(usuarios).order_by(usuarios.c.nome)).mappings().all()
+    return {"usuarios": [dict(r) for r in rows], "perfis": config.PERFIS}
+
+
+@app.patch("/api/admin/usuarios/{username}")
+def adm_usuario_alterar(username: str, request: Request, dados: dict = Body(...)):
+    eu = _admin(request)
+    valores = {}
+    if "perfil" in dados:
+        if dados["perfil"] not in config.PERFIS:
+            raise HTTPException(400, "Perfil inválido.")
+        if username == eu["username"] and dados["perfil"] != "admin":
+            raise HTTPException(400, "Você não pode tirar o seu próprio acesso de administrador.")
+        valores["perfil"] = dados["perfil"]
+    if "ativo" in dados:
+        if username == eu["username"] and not dados["ativo"]:
+            raise HTTPException(400, "Você não pode bloquear o seu próprio usuário.")
+        valores["ativo"] = bool(dados["ativo"])
+    if valores:
+        with engine.begin() as c:
+            c.execute(usuarios.update().where(usuarios.c.username == username).values(**valores))
+    return {"ok": True}
+
+
+@app.post("/api/admin/usuarios")
+def adm_usuario_novo(request: Request, dados: dict = Body(...)):
+    """Pré-cadastra um usuário do AD com um perfil (antes do 1º login)."""
+    _admin(request)
+    un = (dados.get("username") or "").strip().lower()
+    perfil = dados.get("perfil", "leitor")
+    if not un or perfil not in config.PERFIS:
+        raise HTTPException(400, "Informe o usuário da rede e o perfil.")
+    with engine.begin() as c:
+        if c.execute(select(usuarios.c.username).where(usuarios.c.username == un)).first():
+            c.execute(usuarios.update().where(usuarios.c.username == un).values(perfil=perfil, ativo=True))
+        else:
+            c.execute(usuarios.insert().values(username=un, nome=dados.get("nome") or un, perfil=perfil, ativo=True))
+    return {"ok": True}
+
+
+@app.get("/api/admin/versoes")
+def adm_versoes(request: Request):
+    _admin(request)
+    with engine.connect() as c:
+        rows = c.execute(select(versoes).order_by(desc(versoes.c.id)).limit(30)).mappings().all()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["resumo"] = json.loads(d["resumo"] or "{}")
+        out.append(d)
+    return out
+
+
+# Publicar versão nova: só pela TI, no servidor (python -m app.publicar arquivo.html)
+
+
+@app.post("/api/admin/versoes/{vid}/ativar")
+def adm_ativar(vid: int, request: Request):
+    _admin(request)
+    try:
+        bundle.ativar_versao(vid)
+    except bundle.ErroPacote as e:
+        raise HTTPException(400, str(e)) from e
+    return {"ok": True}
+
+
+@app.get("/api/admin/politica")
+def adm_politica(request: Request):
+    _admin(request)
+    with engine.connect() as c:
+        bancos = [r.banco for r in c.execute(select(kv_t.c.banco).distinct()).all()]
+    pol = kv.politicas()
+    todos = sorted(set(bancos) | set(pol))
+    return [{"banco": b, "perfil_minimo": pol.get(b, "admin")} for b in todos]
+
+
+@app.put("/api/admin/politica")
+def adm_politica_salvar(request: Request, dados: dict = Body(...)):
+    _admin(request)
+    b, p = dados.get("banco"), dados.get("perfil_minimo")
+    if not b or p not in ("admin", "editor"):
+        raise HTTPException(400, "Dados inválidos.")
+    with engine.begin() as c:
+        if c.execute(select(politica).where(politica.c.banco == b)).first():
+            c.execute(politica.update().where(politica.c.banco == b).values(perfil_minimo=p))
+        else:
+            c.execute(politica.insert().values(banco=b, perfil_minimo=p))
+    return {"ok": True}
+
+
+@app.get("/api/admin/atividade")
+def adm_atividade(request: Request, limite: int = 200, usuario: str = "", banco: str = ""):
+    _admin(request)
+    q = select(kv_log.c.id, kv_log.c.banco, kv_log.c.store, kv_log.c.chave, kv_log.c.versao, kv_log.c.usuario,
+               kv_log.c.em, kv_log.c.qtd_ops, kv_log.c.resumo).order_by(desc(kv_log.c.id)).limit(min(limite, 1000))
+    if usuario:
+        q = q.where(kv_log.c.usuario == usuario)
+    if banco:
+        q = q.where(kv_log.c.banco == banco)
+    with engine.connect() as c:
+        return [dict(r) for r in c.execute(q).mappings().all()]
+
+
+@app.get("/api/admin/kv")
+def adm_kv(request: Request):
+    _admin(request)
+    with engine.connect() as c:
+        rows = c.execute(select(kv_t.c.banco, kv_t.c.store, kv_t.c.chave, kv_t.c.versao, kv_t.c.atualizado_em,
+                                kv_t.c.atualizado_por, func.length(kv_t.c.valor).label("bytes"))
+                         .order_by(kv_t.c.banco, kv_t.c.chave)).mappings().all()
+    return [dict(r) for r in rows]
+
+
+@app.get("/api/admin/kv/baixar")
+def adm_kv_baixar(request: Request, banco: str, store: str, chave: str):
+    _admin(request)
+    valor, ver = kv.ler(banco, store, chave)
+    if valor is None:
+        raise HTTPException(404)
+    nome = f"{banco}_{chave}_v{ver}.json".replace("|", "_").replace(":", "_").replace("/", "_")
+    return Response(json.dumps(valor, ensure_ascii=False), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+
+
+@app.exception_handler(HTTPException)
+async def erro_http(request: Request, exc: HTTPException):
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
