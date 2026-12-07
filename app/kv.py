@@ -11,6 +11,7 @@ Operações:
 """
 import gzip
 import json
+import logging
 from datetime import datetime
 
 from sqlalchemy import and_, select
@@ -19,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from .db import engine, kv, kv_log, politica
 
 _VAZIO = object()
+log = logging.getLogger("painel.kv")
 
 
 def _gz(obj) -> bytes:
@@ -129,8 +131,11 @@ def existe(banco, store, chave) -> bool:
         return c.execute(select(kv.c.id).where(_filtro(banco, store, chave))).first() is not None
 
 
-def gravar(banco: str, store: str, chave: str, ops: list, usuario: str, base_versao: int | None):
-    """Aplica as operações com o registro travado. Devolve (nova_versao, houve_mudanca_de_outros)."""
+def gravar(banco: str, store: str, chave: str, ops: list, usuario: str, base_versao: int | None, depois=None):
+    """Aplica as operações com o registro travado. Devolve (nova_versao, houve_mudanca_de_outros).
+
+    depois: objeto com .antes(doc_atual) e .depois(c, info_antes, doc_novo, usuario). Roda na mesma
+    transação, com o registro ainda travado (backup dos congelados do PPS). Se falhar, a gravação vale."""
     for tentativa in range(3):
         try:
             with engine.begin() as c:
@@ -138,6 +143,7 @@ def gravar(banco: str, store: str, chave: str, ops: list, usuario: str, base_ver
                               .with_for_update()).first()
                 atual = _ungz(r.valor) if r else None
                 ver_atual = r.versao if r else 0
+                antes = depois.antes(atual) if depois else None   # antes de aplicar (aplicar altera no lugar)
                 novo = aplicar(atual, ops)
                 nova_ver = ver_atual + 1
                 agora = datetime.now()
@@ -150,6 +156,12 @@ def gravar(banco: str, store: str, chave: str, ops: list, usuario: str, base_ver
                 c.execute(kv_log.insert().values(banco=banco, store=store, chave=chave, versao=nova_ver,
                                                  usuario=usuario, em=agora, qtd_ops=len(ops),
                                                  resumo=_resumo(ops), ops=_gz(ops)))
+                if depois:
+                    try:
+                        with c.begin_nested():
+                            depois.depois(c, antes, novo, usuario)
+                    except Exception:  # noqa: BLE001
+                        log.exception("falha no pós-gravação de %s/%s", banco, chave)
             outros = base_versao is not None and base_versao != ver_atual
             return nova_ver, outros
         except IntegrityError:

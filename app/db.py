@@ -1,7 +1,7 @@
 """Tabelas e conexão (SQLAlchemy Core). As tabelas são criadas sozinhas na primeira subida."""
 from datetime import datetime
 
-from sqlalchemy import (Boolean, Column, DateTime, Integer, LargeBinary, MetaData, String, Table, Text,
+from sqlalchemy import (Boolean, Column, DateTime, Index, Integer, LargeBinary, MetaData, String, Table, Text,
                         UniqueConstraint, create_engine)
 from sqlalchemy.dialects import mysql
 
@@ -69,6 +69,58 @@ versoes = Table(
     Column("publicado_em", DateTime, default=datetime.now),
     Column("ativa", Boolean, nullable=False, default=False),
     Column("resumo", TEXTO),                        # JSON com painéis e avisos
+)
+
+# Painéis (agrupados por área) e a versão que está no ar de cada um
+paineis = Table(
+    "paineis", meta,
+    Column("key", String(50), primary_key=True),          # pps, plan, custo…
+    Column("area", String(30), nullable=False),           # ver app/areas.py
+    Column("nome", String(200)),
+    Column("ico", String(30)),
+    Column("descricao", Text),
+    Column("tags", Text),                                 # JSON
+    Column("ordem", Integer, default=99),
+    Column("mantido_ti", Boolean, nullable=False, default=False),   # arquivo da Engenharia não troca sem confirmar
+    Column("oculto", Boolean, nullable=False, default=False),       # tirado do portal sem apagar
+    Column("versao_id", Integer),                         # painel_versoes.id no ar
+    Column("atualizado_em", DateTime, default=datetime.now),
+    mysql_engine="InnoDB",
+)
+
+# Histórico de versões de cada painel (arquivo em DATA_DIR/paineis/<key>/<numero>.html)
+painel_versoes = Table(
+    "painel_versoes", meta,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("painel", String(50), nullable=False, index=True),
+    Column("numero", Integer, nullable=False),
+    Column("arquivo", String(255)),
+    Column("publicado_por", String(100)),
+    Column("publicado_em", DateTime, default=datetime.now),
+    Column("origem", String(20)),                          # publicar | migracao
+    Column("hash", String(40)),
+    Column("resumo", TEXTO),
+    mysql_engine="InnoDB",
+)
+
+# Backup das semanas congeladas do PPS: uma linha por congelamento (nunca é apagada)
+pps_congelados = Table(
+    "pps_congelados", meta,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("chave", String(50), nullable=False),          # obra|tipo  (ex.: sap|geral)
+    Column("semana", String(10), nullable=False),         # segunda-feira da semana (AAAA-MM-DD)
+    Column("cong", String(10)),                           # data gravada pelo PPS ao congelar
+    Column("assinatura", String(40), nullable=False),     # identifica este plano (sha1)
+    Column("situacao", String(20), nullable=False, default="congelada"),  # congelada | descongelada | substituida
+    Column("origem", String(20), nullable=False, default="congelar"),     # congelar | registro_inicial
+    Column("congelado_por", String(100)),
+    Column("registrado_em", DateTime, default=datetime.now),
+    Column("encerrado_em", DateTime),                     # quando foi descongelada / substituída
+    Column("encerrado_por", String(100)),
+    Column("qtd_pacotes", Integer),
+    Column("dados", BLOB, nullable=False),                # JSON gzip: plano, itens da semana, nomes dos pacotes
+    Index("ix_congelado_chave", "chave", "semana"),
+    mysql_engine="InnoDB",
 )
 
 engine = create_engine(config.DATABASE_URL, pool_pre_ping=True, pool_recycle=3600, future=True)

@@ -68,21 +68,32 @@ $('#nav').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 const TELAS = {};
 function render() { $('#m').innerHTML = '<div class="card">Carregando…</div>'; TELAS[aba]().catch(e => $('#m').innerHTML = `<div class="card"><div class="msg erro">${esc(e.message)}</div></div>`); }
 
-/* ---------- versões ---------- */
+/* ---------- versões (por área / painel) ---------- */
+const ORIGEM = { migracao: 'versão única antiga', publicar: '' };
 TELAS.versoes = async () => {
-  const vs = await api('GET', '/api/admin/versoes');
+  const areas = await api('GET', '/api/admin/paineis');
+  const aberto = TELAS._hist || {};
   $('#m').innerHTML = `
-  <div class="card"><h2>Versões publicadas</h2>
-    <p class="note">Versões novas dos painéis são publicadas pela TI. Se algo der errado com a versão no ar, dá para voltar para uma anterior.</p>
-    <table><thead><tr><th>#</th><th>Arquivo</th><th>Publicado</th><th>Painéis</th><th></th></tr></thead><tbody>
-    ${vs.map(v => `<tr><td>${v.id}</td><td>${esc(v.arquivo)}${v.ativa ? ' <span class="tag ok">no ar</span>' : ''}</td>
-      <td>${dt(v.publicado_em)}<br><small>${esc(v.publicado_por)}</small></td>
-      <td>${(v.resumo.paineis || []).map(p => esc(p.nome)).join(', ')}${(v.resumo.avisos || []).map(a => `<br><span class="tag warn">${esc(a)}</span>`).join('')}</td>
-      <td>${v.ativa ? '' : `<button class="btn2" data-at="${v.id}">Colocar no ar</button>`}</td></tr>`).join('') || '<tr><td colspan="5">Nenhuma versão ainda.</td></tr>'}
-    </tbody></table></div>`;
+  ${areas.map(a => `<div class="card" style="border-left:5px solid ${a.c}"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">${esc(a.nome)}</h2>
+    ${a.paineis.length ? `<a class="btn2" style="text-decoration:none" href="/api/admin/exportar/${a.id}" title="Arquivo no formato da Engenharia, com os painéis desta área na versão que está no ar">⬇ Baixar arquivo da área</a>` : ''}</div>
+    ${a.paineis.length ? `<table><thead><tr><th>Painel</th><th>No ar</th><th></th></tr></thead><tbody>
+    ${a.paineis.map(p => { const at = p.versoes.find(v => v.id === p.versao_id);
+      return `<tr><td><b>${esc(p.nome)}</b><br><small class="mono">${esc(p.key)}</small></td>
+        <td>${at ? `<b>v${at.numero}</b> · ${dt(at.publicado_em)}<br><small>${esc(at.publicado_por || '')} · ${esc(at.arquivo || '')}</small>` : '—'}</td>
+        <td><button class="btn2" data-h="${esc(p.key)}">${aberto[p.key] ? 'Fechar histórico' : 'Histórico (' + p.versoes.length + ')'}</button></td></tr>
+      ${aberto[p.key] ? `<tr><td colspan="3" style="background:#FAFBFC"><table><thead><tr><th>Versão</th><th>Publicado</th><th>Arquivo</th><th></th></tr></thead><tbody>
+        ${p.versoes.map(v => `<tr><td><b>v${v.numero}</b>${v.id === p.versao_id ? ' <span class="tag ok">no ar</span>' : ''}${ORIGEM[v.origem] ? ' <span class="tag">' + ORIGEM[v.origem] + '</span>' : ''}
+          ${(v.avisos || []).map(x => '<br><span class="tag warn">' + esc(x) + '</span>').join('')}</td>
+          <td>${dt(v.publicado_em)}<br><small>${esc(v.publicado_por || '')}</small></td><td><small>${esc(v.arquivo || '')}</small></td>
+          <td>${v.id === p.versao_id ? '' : `<button class="btn2" data-at="${v.id}" data-k="${esc(p.key)}" data-n="${v.numero}">Colocar no ar</button>`}</td></tr>`).join('')}
+        </tbody></table></td></tr>` : ''}`; }).join('')}
+    </tbody></table>` : '<p class="note" style="margin:0">Nenhum painel nesta área ainda. Ele aparece no portal quando a TI publicar o primeiro arquivo da área.</p>'}
+  </div>`).join('')}<div id="vMsg"></div>`;
+  document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { const k = b.dataset.h; TELAS._hist = { ...aberto, [k]: !aberto[k] }; render(); });
   document.querySelectorAll('[data-at]').forEach(b => b.onclick = async () => {
-    if (!confirm('Colocar a versão ' + b.dataset.at + ' no ar para todos?')) return;
-    await api('POST', `/api/admin/versoes/${b.dataset.at}/ativar`); render();
+    if (!confirm('Colocar a versão v' + b.dataset.n + ' de "' + b.dataset.k + '" no ar para todos? Os outros painéis não mudam.')) return;
+    try { await api('POST', `/api/admin/paineis/${encodeURIComponent(b.dataset.k)}/versoes/${b.dataset.at}/ativar`); render(); }
+    catch (e) { $('#vMsg').innerHTML = `<div class="msg erro">${esc(e.message)}</div>`; }
   });
 };
 

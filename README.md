@@ -5,19 +5,35 @@ login do AD e os dados guardados no servidor.
 
 ## Como funciona (resumo)
 
-O pessoal da Engenharia continua montando os painéis do jeito deles: um HTML único
-(`Painel_Engenharia_FA_Oliva_XX.html`). Para atualizar o site, o administrador sobe
-esse arquivo em **Admin → Publicar versão**. O servidor:
+O pessoal da Engenharia continua montando os painéis do jeito deles, agora **um arquivo por
+área**, e manda para a TI. A TI publica no servidor (`python -m app.publicar <area> arquivo.html`)
+e só aquela área muda. O servidor:
 
 1. separa cada painel que vem dentro do HTML;
 2. troca o armazenamento do navegador (IndexedDB) pelo **servidor** — todo mundo vê
    os mesmos dados, e o apontamento feito no celular aparece para todos;
 3. troca o login fixo `Admin / orçamento` dos painéis pelo **perfil do AD**;
-4. guarda a versão — se algo der errado, reativa a anterior com um clique.
+4. guarda a versão de cada painel — se algo der errado, volta só aquele painel com um clique.
 
 Gravação é por campo (merge): dois encarregados apontando itens diferentes ao mesmo
 tempo não apagam um ao outro. Quem está com o PPS aberto recebe os lançamentos dos
 outros em até ~15 s. Toda gravação fica em **Admin → Atividade** (quem, quando, o quê).
+
+### PPS: backup das semanas congeladas
+
+No PPS, **❄ Congelar** grava o plano da reunião dentro da semana; **Descongelar** apaga esse
+plano. Por isso o servidor guarda uma cópia de cada congelamento (tabela `pps_congelados`),
+no momento em que a base é gravada — não depende do código do painel, então continua
+funcionando quando a Engenharia mandar um HTML novo. A cópia nunca é apagada.
+
+No PPS, a aba **❄ Congelados** (ou o botão **❄ Ver congelados** ao lado do Congelar) lista
+todas as semanas congeladas: quando, por quem e a situação (valendo / descongelada /
+congelada de novo). Ao abrir uma, aparece o plano congelado comparado com a planilha de hoje
+(locais alterados, incluídos depois = NP) e dá para baixar em Excel. **← Voltar para a
+planilha atual** volta para a Planilha.
+
+Semanas que já estavam congeladas antes desta função existir são registradas na primeira vez
+que alguém abre a aba (o autor vem do histórico em Admin → Atividade, quando houver).
 
 ### Perfis
 
@@ -37,13 +53,21 @@ app/
   main.py        rotas (páginas, login, API dos dados, admin)
   auth.py        login no AD (ldap3) + sessão com inatividade
   kv.py          dados dos painéis: merge por campo + histórico
+  congelados.py  PPS: backup de cada semana congelada (aba ❄ Congelados)
   bundle.py      publicação do HTML (separa painéis, aplica ajustes, versiona)
   db.py          tabelas (criadas sozinhas na 1ª subida)
-  publicar.py    publicar pela linha de comando
+  areas.py       as áreas do portal (nome, cor, descrição)
+  modulos.py     versões por painel: publicar por área, voltar versão, portal, migração
+  publicar.py    publicar o arquivo de uma área:  python -m app.publicar <area> arquivo.html
+  publicar_painel.py  atalho para painel avulso (ex.: pps) a partir de paineis/
+  exportar.py    gera o arquivo de uma área para a Engenharia alterar
+paineis/
+  pps.html       PPS mantido pela TI (publicar com app.publicar_painel)
   static/
     pe-shim.js   roda dentro de cada painel: IndexedDB -> servidor, login admin -> AD
-    pe-pos.js    ajustes pós-painel (PPS recarrega com lançamentos de outros)
+    pe-pos.js    ajustes pós-painel (PPS: recarrega com lançamentos de outros, aba ❄ Congelados)
     pe-shell.js  roda no portal: busca painéis, usuário/sair, inatividade
+    portal.html  tela de áreas (montada com /api/portal)
     login.html, admin.html, vendor/ (xlsx, html2canvas, jspdf locais)
 deploy/painel-engenharia.service
 ```
@@ -75,7 +99,7 @@ python3 -c "import secrets;print(secrets.token_hex(32))"   # cola em SECRET_KEY
 nano .env      # senha do banco, ADMIN_USERS=seu.usuario, LDAP_*
 
 # 4) primeira versão dos painéis
-venv/bin/python -m app.publicar ~/Desktop/Painel_Engenharia_FA_Oliva_20.html
+for a in orcamento planejamento suprimentos desenvolvimento; do venv/bin/python -m app.publicar $a ~/Desktop/Painel_Engenharia_FA_Oliva_20.html; done
 
 # 5) serviço
 sudo cp deploy/painel-engenharia.service /etc/systemd/system/
@@ -99,15 +123,38 @@ Depois de colocar no Nginx Proxy Manager, volte para `COOKIE_SEGURO=1` e reinici
 - Se o sistema não deve ficar aberto para a internet, use uma *Access List* só com a rede
   interna/VPN (como foi feito no facilities).
 
-### Atualizar os painéis
+### Atualizar os painéis (por área)
 
-Admin → Publicar versão → arrastar o HTML novo. Pronto. Leia os avisos que aparecerem.
+Cada **área** tem os seus painéis, e cada **painel** tem versões próprias. A Engenharia manda o
+arquivo de uma área para a TI, e só a TI publica, no servidor:
 
-**Atenção ao PPS:** o próprio PPS usa a planilha que vem embutida no HTML quando ela é
-mais nova que os lançamentos salvos. Se a equipe passar a apontar pelo sistema, a planilha
-nova deve ser importada em **PPS → Base de dados → Importar planilha** (com perfil Admin),
-e não embutida num HTML novo. O publicador avisa quando um HTML novo vai substituir
-lançamentos do sistema.
+```bash
+cd /opt/painel-engenharia
+venv/bin/python -m app.publicar planejamento "/caminho/arquivo.html"            # só Planejamento muda
+venv/bin/python -m app.publicar planejamento "/caminho/arquivo.html" --simular  # mostra o que mudaria
+```
+
+Áreas: `orcamento`, `planejamento`, `suprimentos`, `desenvolvimento` (definidas em `app/areas.py`).
+
+- O arquivo pode ser o portal da Engenharia (completo ou só com a área) ou um painel avulso
+  (`--painel KEY`). Painel de outra área que vier junto é **ignorado**.
+- Painel igual ao que está no ar não ganha versão nova.
+- Painel novo numa área (ex.: o primeiro de Desenvolvimento) aparece sozinho no portal.
+- O PPS com as melhorias da TI fica em `paineis/pps.html` e é publicado com
+  `venv/bin/python -m app.publicar_painel pps paineis/pps.html`. Se a Engenharia mandar um arquivo
+  de Planejamento com o PPS antigo dentro, publique com `--painel plan` para trocar só o outro painel.
+- Para voltar a versão de **um** painel: **Admin → Versões** → Histórico → Colocar no ar.
+- **Mandar uma área para a Engenharia alterar** (ex.: Planejamento para o Vinicius):
+  `venv/bin/python -m app.exportar planejamento "$(xdg-user-dir DESKTOP)"` ou **Admin → Versões →
+  Baixar arquivo da área**. Sai no formato de portal deles, só com os painéis da área, na versão no
+  ar e sem os ajustes do servidor (abre direto no computador). Quando voltar alterado, publique com
+  `app.publicar planejamento`.
+
+Na primeira subida desta versão, a versão geral que estava no ar vira a v1 de cada painel
+(automático). Os arquivos ficam em `data/paineis/<painel>/<n>.html`.
+
+O portal (tela "Escolha uma área") é montado pelo servidor (`app/static/portal.html`) a partir
+dos painéis publicados.
 
 ### Atualizar o código (este sistema)
 
@@ -131,7 +178,7 @@ tar czf /backup/painel_engenharia_data_$(date +%F).tgz -C /opt/painel-engenharia
 
 ```bash
 export DATABASE_URL=sqlite:////tmp/pe.db AUTH_MODE=dev COOKIE_SEGURO=0 ADMIN_USERS=felipe DATA_DIR=/tmp/pe-data
-python -m app.publicar Painel_Engenharia_FA_Oliva_20.html
+for a in orcamento planejamento suprimentos; do python -m app.publicar $a Painel_Engenharia_FA_Oliva_20.html; done
 uvicorn app.main:app --port 8030
 ```
 

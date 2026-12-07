@@ -64,7 +64,9 @@ def _vendor_url(m: re.Match) -> str:
 def preparar_painel(html: str) -> tuple[str, dict]:
     info = {}
     html, n = RX_ADMIN.subn("(window.__PE&&window.__PE.admin())", html)
-    info["login_admin_trocado"] = n
+    # arquivo que saiu do servidor (app.exportar) e voltou: mesmo login pelo AD
+    html = html.replace("(window.__PE!==undefined?!!(window.__PE&&window.__PE.admin()):true)", "(window.__PE&&window.__PE.admin())")
+    info["login_admin_trocado"] = n or int("(window.__PE&&window.__PE.admin())" in html)   # arquivo que já passou pelo servidor
     html = RX_ADMIN_PASS.sub("ADMIN_PASS=''", html)
     html, n = RX_CDN.subn(_vendor_url, html)
     info["bibliotecas_locais"] = n
@@ -176,6 +178,53 @@ def publicar(conteudo: bytes, arquivo: str, usuario: str, ativar: bool = True) -
     if r["logo"]:
         (pasta / "logo.png").write_bytes(r["logo"])
     (pasta / "original.html.gz").write_bytes(gzip.compress(conteudo))
+    if ativar:
+        ativar_versao(vid)
+    return {"id": vid, **resumo}
+
+
+def publicar_painel(chave: str, conteudo: bytes, arquivo: str, usuario: str, ativar: bool = True) -> dict:
+    """Publica só um painel (ex.: 'pps'): versão nova = cópia da versão ativa com esse painel trocado.
+
+    Aceita o HTML do painel "cru" (como a Engenharia manda) ou um já preparado para o servidor
+    (por exemplo, o PPS ajustado pela TI)."""
+    try:
+        texto = conteudo.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise ErroPacote("O arquivo não é um HTML em UTF-8.") from e
+    base = versao_ativa()
+    if not base:
+        raise ErroPacote("Não há versão ativa. Publique o pacote completo primeiro.")
+    origem = pasta_versao(base)
+    existentes = sorted(x.stem for x in (origem / "p").glob("*.html"))
+    if chave not in existentes:
+        raise ErroPacote(f"O painel '{chave}' não existe na versão ativa. Painéis: {', '.join(existentes)}.")
+    if "<html" not in texto.lower():
+        raise ErroPacote("O arquivo não parece um HTML.")
+    if "/static/pe-shim.js" in texto:
+        html, info = texto, {"ja_preparado": True}
+    else:
+        html, info = preparar_painel(texto)
+
+    with engine.connect() as c:
+        r = c.execute(select(versoes.c.resumo).where(versoes.c.id == base)).first()
+    ant = json.loads((r.resumo if r else None) or "{}")
+    paineis = []
+    for p in ant.get("paineis") or [{"key": k, "nome": k} for k in existentes]:
+        if p.get("key") == chave:
+            p = {**p, "kb": round(len(html) / 1024), **{k: v for k, v in info.items()}}
+        paineis.append(p)
+    resumo = {"paineis": paineis, "avisos": _avisos_pps(html), "painel_avulso": chave, "base": base}
+
+    with engine.begin() as c:
+        vid = c.execute(versoes.insert().values(arquivo=f"{chave}: {arquivo}", publicado_por=usuario,
+                                                publicado_em=datetime.now(), ativa=False,
+                                                resumo=json.dumps(resumo, ensure_ascii=False))).inserted_primary_key[0]
+    pasta = pasta_versao(vid)
+    if pasta.exists():
+        shutil.rmtree(pasta)
+    shutil.copytree(origem, pasta)
+    (pasta / "p" / f"{chave}.html").write_text(html, encoding="utf-8")
     if ativar:
         ativar_versao(vid)
     return {"id": vid, **resumo}

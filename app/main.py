@@ -14,7 +14,7 @@ from sqlalchemy import desc, func, select
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, bundle, config, kv
+from . import auth, bundle, config, congelados, kv, modulos
 from .db import init, kv as kv_t, kv_log, politica, usuarios, versoes, engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -24,6 +24,12 @@ log = logging.getLogger("painel")
 async def _vida(app):
     init()
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        feitos = modulos.migrar()
+        if feitos:
+            log.info("versionamento por painel: migrados %s", ", ".join(feitos))
+    except Exception:  # noqa: BLE001
+        log.exception("falha ao migrar para versões por painel")
     yield
 
 
@@ -53,16 +59,12 @@ def _html_estatico(nome: str) -> HTMLResponse:
     return HTMLResponse((config.STATIC_DIR / nome).read_text(encoding="utf-8"))
 
 
-def _servir_versao(request: Request, nome: str) -> Response:
-    vid = bundle.versao_ativa()
-    if not vid:
-        return None
-    etag = f'"v{vid}-{nome}"'
-    if request.headers.get("if-none-match") == etag:
-        return Response(status_code=304, headers={"ETag": etag})
-    corpo = bundle.ler_arquivo(vid, nome)
+def _servir_painel(request: Request, key: str) -> Response | None:
+    corpo, etag = modulos.ler(key)
     if corpo is None:
         return None
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
     return Response(corpo, media_type="text/html; charset=utf-8", headers={"ETag": etag})
 
 
@@ -72,10 +74,15 @@ def _servir_versao(request: Request, nome: str) -> Response:
 def inicio(request: Request):
     if not auth.usuario_atual(request):
         return RedirectResponse("/login")
-    r = _servir_versao(request, "shell.html")
-    if r is None:
+    if not any(a["paineis"] for a in modulos.portal()):
         return _html_estatico("sem_versao.html")
-    return r
+    return _html_estatico("portal.html")
+
+
+@app.get("/api/portal")
+def api_portal(request: Request):
+    auth.exigir(request, renovar=False)
+    return modulos.portal()
 
 
 @app.get("/p/{key}", include_in_schema=False)
@@ -83,9 +90,9 @@ def painel(key: str, request: Request):
     auth.exigir(request)
     if not key.replace("_", "").replace("-", "").isalnum():
         raise HTTPException(404)
-    r = _servir_versao(request, f"p/{key}.html")
+    r = _servir_painel(request, key)
     if r is None:
-        raise HTTPException(404, "Painel não encontrado na versão publicada.")
+        raise HTTPException(404, "Painel não encontrado.")
     return r
 
 
@@ -124,6 +131,8 @@ def apple_icon():
 
 @app.get("/logo.png", include_in_schema=False)
 def logo():
+    if (config.DATA_DIR / "logo.png").exists():
+        return FileResponse(config.DATA_DIR / "logo.png")
     vid = bundle.versao_ativa()
     if vid and (bundle.pasta_versao(vid) / "logo.png").exists():
         return FileResponse(bundle.pasta_versao(vid) / "logo.png")
@@ -165,7 +174,7 @@ def boot_js(request: Request):
     dados = {
         "usuario": u["username"], "nome": u["nome"], "perfil": u["perfil"],
         "perfilNome": config.PERFIS.get(u["perfil"], u["perfil"]),
-        "politica": pol, "inatividadeMin": config.INATIVIDADE_MIN, "versao": bundle.versao_ativa(),
+        "politica": pol, "inatividadeMin": config.INATIVIDADE_MIN,
     }
     js = ("window.__PE=" + json.dumps(dados, ensure_ascii=False) + ";"
           "window.__PE.admin=function(){return window.__PE.perfil==='admin';};"
@@ -209,7 +218,8 @@ async def api_kv_gravar(request: Request):
         _, ver = kv.ler(banco, store, chave)
         return {"versao": ver, "outros": False}
     try:
-        ver, outros = kv.gravar(banco, store, chave, ops, u["username"], d.get("base_versao"))
+        pos = congelados.GanchoGravacao(chave) if (banco == congelados.BANCO and store == congelados.STORE) else None
+        ver, outros = kv.gravar(banco, store, chave, ops, u["username"], d.get("base_versao"), depois=pos)
     except kv.OpInvalida as e:
         raise HTTPException(400, f"Alteração inválida: {e}") from e
     return {"versao": ver, "outros": outros}
@@ -222,6 +232,29 @@ def api_kv_apagar(request: Request, banco: str, store: str, chave: str):
         raise HTTPException(403, "Só o administrador pode apagar a base.")
     kv.apagar(banco, store, chave, u["username"])
     return {"ok": True}
+
+
+# ---------------- PPS: backup das semanas congeladas ----------------
+
+@app.get("/api/pps/congelados")
+def api_congelados(request: Request, chave: str):
+    auth.exigir(request, renovar=False)
+    if not chave or len(chave) > 50:
+        raise HTTPException(400, "Informe a obra/PPS.")
+    try:
+        congelados.sincronizar(chave)      # registra congelamentos que já existiam antes do backup
+    except Exception:  # noqa: BLE001
+        log.exception("sincronizar congelados %s", chave)
+    return congelados.listar(chave)
+
+
+@app.get("/api/pps/congelados/{cid}")
+def api_congelado(cid: int, request: Request):
+    auth.exigir(request, renovar=False)
+    d = congelados.obter(cid)
+    if not d:
+        raise HTTPException(404, "Congelamento não encontrado.")
+    return d
 
 
 # ---------------- administração ----------------
@@ -287,7 +320,46 @@ def adm_versoes(request: Request):
     return out
 
 
-# Publicar versão nova: só pela TI, no servidor (python -m app.publicar arquivo.html)
+# Publicar versão nova: só pela TI, no servidor (python -m app.publicar <area> arquivo.html)
+
+
+@app.get("/api/admin/paineis")
+def adm_paineis(request: Request):
+    _admin(request)
+    return modulos.admin()
+
+
+@app.post("/api/admin/paineis/{key}/versoes/{vid}/ativar")
+def adm_painel_ativar(key: str, vid: int, request: Request):
+    u = _admin(request)
+    try:
+        modulos.ativar(key, vid)
+    except modulos.ErroPublicar as e:
+        raise HTTPException(400, str(e)) from e
+    log.info("painel %s: versão %s colocada no ar por %s", key, vid, u["username"])
+    return {"ok": True}
+
+
+@app.get("/api/admin/exportar/{area}")
+def adm_exportar(area: str, request: Request):
+    _admin(request)
+    from . import exportar
+    try:
+        nome, dados = exportar.exportar(area)
+    except exportar.ErroExportar as e:
+        raise HTTPException(400, str(e)) from e
+    return Response(dados, media_type="text/html; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+
+
+@app.patch("/api/admin/paineis/{key}")
+def adm_painel_alterar(key: str, request: Request, dados: dict = Body(...)):
+    _admin(request)
+    if "mantido_ti" in dados:
+        modulos.definir_ti(key, dados["mantido_ti"])
+    if "oculto" in dados:
+        modulos.ocultar(key, dados["oculto"])
+    return {"ok": True}
 
 
 @app.post("/api/admin/versoes/{vid}/ativar")
