@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from sqlalchemy import (Boolean, Column, DateTime, Index, Integer, LargeBinary, MetaData, String, Table, Text,
-                        UniqueConstraint, create_engine)
+                        UniqueConstraint, create_engine, inspect, text)
 from sqlalchemy.dialects import mysql
 
 from . import config
@@ -119,15 +119,41 @@ pps_congelados = Table(
     Column("encerrado_por", String(100)),
     Column("qtd_pacotes", Integer),
     Column("dados", BLOB, nullable=False),                # JSON gzip: plano, itens da semana, nomes dos pacotes
+    Column("completo", BLOB),                             # JSON gzip: o PPS inteiro da obra naquele momento
+                                                          # (NULL = ainda não montado; vazio = não deu para montar)
     Index("ix_congelado_chave", "chave", "semana"),
+    mysql_engine="InnoDB",
+)
+
+# Restaurações do PPS: guarda como estava ANTES de restaurar, para poder desfazer
+pps_restauracoes = Table(
+    "pps_restauracoes", meta,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("chave", String(50), nullable=False, index=True),   # obra|tipo
+    Column("origem", String(20), nullable=False),              # congelado | desfazer
+    Column("ref_id", Integer),                                 # pps_congelados.id ou pps_restauracoes.id
+    Column("descricao", String(300)),
+    Column("restaurado_por", String(100)),
+    Column("em", DateTime, default=datetime.now),
+    Column("antes", BLOB, nullable=False),                     # JSON gzip: o PPS inteiro antes de restaurar
     mysql_engine="InnoDB",
 )
 
 engine = create_engine(config.DATABASE_URL, pool_pre_ping=True, pool_recycle=3600, future=True)
 
 
+def _colunas_novas():
+    """create_all não acrescenta coluna em tabela que já existe: faz aqui."""
+    cols = {c["name"] for c in inspect(engine).get_columns("pps_congelados")}
+    if "completo" not in cols:
+        tipo = "LONGBLOB" if engine.dialect.name in ("mysql", "mariadb") else "BLOB"
+        with engine.begin() as c:
+            c.execute(text(f"ALTER TABLE pps_congelados ADD COLUMN completo {tipo} NULL"))
+
+
 def init():
     meta.create_all(engine)
+    _colunas_novas()
     with engine.begin() as c:
         for banco, perfil in config.POLITICA_INICIAL.items():
             if not c.execute(politica.select().where(politica.c.banco == banco)).first():

@@ -257,6 +257,59 @@ def api_congelado(cid: int, request: Request):
     return d
 
 
+@app.get("/api/pps/congelados/{cid}/completo")
+def api_congelado_completo(cid: int, request: Request):
+    """O PPS inteiro como estava ao congelar (para ver na tela, sem gravar)."""
+    auth.exigir(request, renovar=False)
+    linha, doc = congelados.completo(cid)
+    if not linha:
+        raise HTTPException(404, "Congelamento não encontrado.")
+    if doc is None:
+        raise HTTPException(404, "Este congelamento não tem backup completo.")
+    return {"id": linha.id, "chave": linha.chave, "semana": linha.semana, "registrado_em": linha.registrado_em,
+            "congelado_por": linha.congelado_por, "doc": doc}
+
+
+@app.post("/api/pps/congelados/{cid}/restaurar")
+def api_congelado_restaurar(cid: int, request: Request):
+    u = auth.exigir(request, "admin")
+    try:
+        return congelados.restaurar_congelado(cid, u["username"])
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.get("/api/pps/restauracoes")
+def api_restauracoes(request: Request, chave: str):
+    auth.exigir(request, renovar=False)
+    return congelados.listar_restauracoes(chave)
+
+
+@app.get("/api/pps/restauracoes/{rid}/antes")
+def api_restauracao_antes(rid: int, request: Request):
+    """O PPS como estava antes de uma restauração (para ver na tela)."""
+    auth.exigir(request, renovar=False)
+    linha, doc = congelados.estado_antes(rid)
+    if not linha:
+        raise HTTPException(404, "Restauração não encontrada.")
+    if doc is None:
+        raise HTTPException(404, "Não havia PPS gravado antes desta restauração.")
+    return {"id": linha.id, "chave": linha.chave, "em": linha.em, "doc": doc}
+
+
+@app.post("/api/pps/restauracoes/{rid}/desfazer")
+def api_restauracao_desfazer(rid: int, request: Request):
+    u = auth.exigir(request, "admin")
+    try:
+        return congelados.desfazer_restauracao(rid, u["username"])
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
 # ---------------- administração ----------------
 
 def _admin(request: Request):

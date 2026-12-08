@@ -28,9 +28,16 @@ funcionando quando a Engenharia mandar um HTML novo. A cópia nunca é apagada.
 
 No PPS, a aba **❄ Congelados** (ou o botão **❄ Ver congelados** ao lado do Congelar) lista
 todas as semanas congeladas: quando, por quem e a situação (valendo / descongelada /
-congelada de novo). Ao abrir uma, aparece o plano congelado comparado com a planilha de hoje
-(locais alterados, incluídos depois = NP) e dá para baixar em Excel. **← Voltar para a
-planilha atual** volta para a Planilha.
+congelada de novo). **← Voltar para a planilha atual** volta para a Planilha.
+
+**Backup completo / restauração.** Cada congelamento guarda também o **PPS inteiro** da obra
+naquele momento (todas as semanas e meses, apontamentos, restrições, cadastro, locais).
+**Abrir** mostra o PPS como estava, em todas as abas, só para ver (nada é gravado). Dali o
+administrador pode **↺ Restaurar este backup**: o PPS volta inteiro para aquele momento. Antes,
+o estado atual é guardado em **Restaurações** (fim da aba ❄ Congelados), de onde dá para ver e
+desfazer. **Plano da semana** mostra só o plano congelado comparado com a planilha de hoje (com Excel).
+Congelamentos feitos antes do backup completo são remontados pelo histórico de gravações; se
+não der para montar com certeza, aparecem como "Só o plano".
 
 Semanas que já estavam congeladas antes desta função existir são registradas na primeira vez
 que alguém abre a aba (o autor vem do histórico em Admin → Atividade, quando houver).
@@ -53,7 +60,7 @@ app/
   main.py        rotas (páginas, login, API dos dados, admin)
   auth.py        login no AD (ldap3) + sessão com inatividade
   kv.py          dados dos painéis: merge por campo + histórico
-  congelados.py  PPS: backup de cada semana congelada (aba ❄ Congelados)
+  congelados.py  PPS: backup de cada semana congelada + PPS inteiro, restaurar/desfazer (aba ❄ Congelados)
   bundle.py      publicação do HTML (separa painéis, aplica ajustes, versiona)
   db.py          tabelas (criadas sozinhas na 1ª subida)
   areas.py       as áreas do portal (nome, cor, descrição)

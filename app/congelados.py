@@ -12,16 +12,23 @@ Situações:
   congelada     -> o plano ainda está valendo no PPS
   descongelada  -> alguém descongelou a semana depois
   substituida   -> a semana foi congelada de novo com outro plano (há uma cópia mais nova)
+
+Backup completo: junto com o plano da semana, cada congelamento guarda o PPS INTEIRO da obra
+naquele momento (todas as semanas e meses, apontamentos, restrições, cadastro, locais). Ele serve
+de ponto de restauração: o administrador pode voltar o PPS para como estava ao congelar.
+Congelamentos feitos antes disso existir são remontados pelo histórico de gravações (kv_log).
+Antes de restaurar, o estado atual é guardado em pps_restauracoes, para poder desfazer.
 """
 import gzip
 import hashlib
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, desc, select
+from sqlalchemy import and_, desc, func, select
 
-from .db import engine, kv as kv_t, kv_log, pps_congelados as T, usuarios
+from . import kv as kv_mod
+from .db import engine, kv as kv_t, kv_log, pps_congelados as T, pps_restauracoes as R, usuarios
 
 log = logging.getLogger("painel.congelados")
 
@@ -103,11 +110,12 @@ def _quem_congelou(c, chave: str, semana: str):
     return (r.usuario, r.em) if r else (None, None)
 
 
-def registrar(c, chave_kv: str, assin_antes: dict, depois, usuario: str):
+def registrar(c, chave_kv: str, assin_antes: dict, depois, usuario: str, origem_nova: str = "congelar"):
     """Chamado dentro da gravação da base (mesma transação e mesma trava do registro).
 
     assin_antes = {semana: assinatura} do que estava congelado antes da gravação.
-    Compara com o documento gravado e registra as mudanças."""
+    Compara com o documento gravado e registra as mudanças.
+    origem_nova = como chamar o que passou a valer nesta gravação (congelar | restauracao)."""
     if not chave_kv.startswith(PREFIXO):
         return
     chave = chave_kv[len(PREFIXO):]
@@ -134,14 +142,17 @@ def registrar(c, chave_kv: str, assin_antes: dict, depois, usuario: str):
             continue
         novo = assin_antes.get(sem) != assin                 # não estava assim antes desta gravação
         if novo:
-            por, quando, origem = usuario, agora, "congelar"
+            por, quando, origem = usuario, agora, origem_nova
+            completo = _gz(depois)                           # o PPS inteiro, como ficou nesta gravação
         else:                                                # já estava congelada antes do backup existir
             por, quando = _quem_congelou(c, chave, sem)
             quando, origem = quando or agora, "registro_inicial"
+            completo = None                                  # remontado depois pelo histórico
         foto = _foto(chave, depois, sem, w)
         c.execute(T.insert().values(
             chave=chave, semana=sem, cong=w.get("cong"), assinatura=assin, situacao="congelada", origem=origem,
-            congelado_por=por, registrado_em=quando, qtd_pacotes=len(foto["plano"]), dados=_gz(foto)))
+            congelado_por=por, registrado_em=quando, qtd_pacotes=len(foto["plano"]), dados=_gz(foto),
+            completo=completo))
         log.info("PPS %s: semana %s congelada (%s, %s)", chave, sem, origem, por)
 
 
@@ -154,6 +165,61 @@ def sincronizar(chave: str):
             return
         doc = _ungz(r.valor)
         registrar(c, PREFIXO + chave, assinaturas(doc), doc, None)
+    remontar_pendentes(chave)
+
+
+# ---------------- backup completo de congelamentos antigos (pelo histórico) ----------------
+
+def _estado_no_log(c, chave_kv: str, ate_id: int):
+    """Refaz o documento aplicando, em ordem, todas as gravações do histórico até ate_id."""
+    doc = None
+    rows = c.execute(select(kv_log.c.id, kv_log.c.resumo, kv_log.c.ops)
+                     .where(and_(kv_log.c.banco == BANCO, kv_log.c.store == STORE, kv_log.c.chave == chave_kv,
+                                 kv_log.c.id <= ate_id))
+                     .order_by(kv_log.c.id))
+    for r in rows:
+        if r.resumo == "(chave apagada)":
+            doc = None
+            continue
+        doc = kv_mod.aplicar(doc, _ungz(r.ops) if r.ops else [])
+    return doc
+
+
+def _remontar(c, linha) -> bytes:
+    """PPS inteiro no momento em que esta semana foi congelada. b"" se não der para montar com certeza."""
+    chave_kv = PREFIXO + linha.chave
+    filtro = and_(kv_log.c.banco == BANCO, kv_log.c.store == STORE, kv_log.c.chave == chave_kv)
+    limite = (linha.registrado_em or datetime.now()) + timedelta(seconds=5)
+    candidatos = []
+    r = c.execute(select(kv_log.c.id).where(and_(filtro, kv_log.c.em <= limite,
+                                                 kv_log.c.resumo.like(f"%semanas.{linha.semana}.plano%")))
+                  .order_by(desc(kv_log.c.id)).limit(1)).first()
+    if r:
+        candidatos.append(r.id)
+    r = c.execute(select(kv_log.c.id).where(and_(filtro, kv_log.c.em <= limite))
+                  .order_by(desc(kv_log.c.id)).limit(1)).first()
+    if r and r.id not in candidatos:
+        candidatos.append(r.id)
+    for ate in candidatos:
+        try:
+            doc = _estado_no_log(c, chave_kv, ate)
+        except Exception:  # noqa: BLE001
+            log.exception("PPS %s: falha ao remontar o congelado %s", linha.chave, linha.id)
+            continue
+        if assinaturas(doc).get(linha.semana) == linha.assinatura:   # confere que é mesmo aquele plano
+            return _gz(doc)
+    return b""
+
+
+def remontar_pendentes(chave: str):
+    with engine.begin() as c:
+        pend = c.execute(select(T.c.id, T.c.chave, T.c.semana, T.c.assinatura, T.c.registrado_em)
+                         .where(and_(T.c.chave == chave, T.c.completo.is_(None)))).all()
+        for linha in pend:
+            b = _remontar(c, linha)
+            c.execute(T.update().where(T.c.id == linha.id).values(completo=b))
+            log.info("PPS %s: congelado %s (%s) %s", chave, linha.id, linha.semana,
+                     "remontado pelo histórico" if b else "sem histórico suficiente para o backup completo")
 
 
 def assinaturas(doc) -> dict:
@@ -184,12 +250,14 @@ def _nomes(c, logins: set) -> dict:
 def listar(chave: str) -> list:
     with engine.connect() as c:
         rows = c.execute(select(T.c.id, T.c.semana, T.c.cong, T.c.situacao, T.c.origem, T.c.congelado_por,
-                                T.c.registrado_em, T.c.encerrado_em, T.c.encerrado_por, T.c.qtd_pacotes)
+                                T.c.registrado_em, T.c.encerrado_em, T.c.encerrado_por, T.c.qtd_pacotes,
+                                (func.coalesce(func.length(T.c.completo), 0) > 0).label("tem_completo"))
                          .where(T.c.chave == chave).order_by(desc(T.c.semana), desc(T.c.id))).mappings().all()
         nomes = _nomes(c, {r["congelado_por"] for r in rows} | {r["encerrado_por"] for r in rows})
     out = []
     for r in rows:
         d = dict(r)
+        d["tem_completo"] = bool(d["tem_completo"])
         d["congelado_por_nome"] = nomes.get(d["congelado_por"], d["congelado_por"])
         d["encerrado_por_nome"] = nomes.get(d["encerrado_por"], d["encerrado_por"])
         out.append(d)
@@ -204,6 +272,95 @@ def obter(cid: int) -> dict | None:
         d = dict(r)
         nomes = _nomes(c, {d["congelado_por"], d["encerrado_por"]})
     d["dados"] = _ungz(d["dados"])
+    d["tem_completo"] = bool(d.pop("completo", None))
     d["congelado_por_nome"] = nomes.get(d["congelado_por"], d["congelado_por"])
     d["encerrado_por_nome"] = nomes.get(d["encerrado_por"], d["encerrado_por"])
     return d
+
+
+def completo(cid: int):
+    """(linha, PPS inteiro) do congelamento; PPS = None se não houver backup completo."""
+    with engine.connect() as c:
+        r = c.execute(select(T.c.id, T.c.chave, T.c.semana, T.c.registrado_em, T.c.congelado_por, T.c.completo)
+                      .where(T.c.id == cid)).first()
+    if not r:
+        return None, None
+    return r, (_ungz(r.completo) if r.completo else None)
+
+
+# ---------------- restaurar ----------------
+
+def _agora_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+class GanchoRestaurar:
+    """Grava a restauração e, na mesma transação, guarda como estava antes (para desfazer)."""
+    obrigatorio = True
+
+    def __init__(self, chave: str, origem: str, ref_id: int, descricao: str):
+        self.chave, self.origem, self.ref_id, self.descricao = chave, origem, ref_id, descricao
+        self.doc_antes = None
+        self.rid = None
+
+    def antes(self, doc):
+        self.doc_antes = doc
+        return assinaturas(doc)
+
+    def depois(self, c, info, novo, usuario):
+        res = c.execute(R.insert().values(chave=self.chave, origem=self.origem, ref_id=self.ref_id,
+                                          descricao=self.descricao[:300], restaurado_por=usuario,
+                                          em=datetime.now(), antes=_gz(self.doc_antes)))
+        self.rid = res.inserted_primary_key[0]
+        registrar(c, PREFIXO + self.chave, info or {}, novo, usuario, origem_nova="restauracao")
+
+
+def _restaurar(chave: str, doc: dict, usuario: str, origem: str, ref_id: int, descricao: str) -> dict:
+    if not isinstance(doc, dict) or not isinstance(doc.get("pacotes"), list):
+        raise ValueError("Backup sem os dados do PPS.")
+    doc = json.loads(json.dumps(doc))
+    doc["source"] = "local"
+    doc["savedAt"] = _agora_iso()      # mais novo que a planilha embutida no HTML: o PPS usa este
+    g = GanchoRestaurar(chave, origem, ref_id, descricao)
+    ver, _ = kv_mod.gravar(BANCO, STORE, PREFIXO + chave, [{"o": "s", "p": [], "v": doc}], usuario, None, depois=g)
+    log.info("PPS %s restaurado por %s (%s %s), versão %s", chave, usuario, origem, ref_id, ver)
+    return {"versao": ver, "restauracao_id": g.rid}
+
+
+def restaurar_congelado(cid: int, usuario: str) -> dict:
+    linha, doc = completo(cid)
+    if not linha:
+        raise LookupError("Congelamento não encontrado.")
+    if doc is None:
+        raise ValueError("Este congelamento não tem backup completo.")
+    quando = linha.registrado_em.strftime("%d/%m/%Y %H:%M") if linha.registrado_em else ""
+    desc_ = f"Semana {linha.semana[8:10]}/{linha.semana[5:7]} congelada em {quando}"
+    return _restaurar(linha.chave, doc, usuario, "congelado", cid, desc_)
+
+
+def listar_restauracoes(chave: str) -> list:
+    with engine.connect() as c:
+        rows = c.execute(select(R.c.id, R.c.origem, R.c.ref_id, R.c.descricao, R.c.restaurado_por, R.c.em)
+                         .where(R.c.chave == chave).order_by(desc(R.c.id))).mappings().all()
+        nomes = _nomes(c, {r["restaurado_por"] for r in rows})
+    return [dict(r, restaurado_por_nome=nomes.get(r["restaurado_por"], r["restaurado_por"])) for r in rows]
+
+
+def estado_antes(rid: int):
+    """(linha, PPS como estava antes daquela restauração)."""
+    with engine.connect() as c:
+        r = c.execute(select(R.c.id, R.c.chave, R.c.descricao, R.c.restaurado_por, R.c.em, R.c.antes)
+                      .where(R.c.id == rid)).first()
+    if not r:
+        return None, None
+    return r, _ungz(r.antes)
+
+
+def desfazer_restauracao(rid: int, usuario: str) -> dict:
+    linha, doc = estado_antes(rid)
+    if not linha:
+        raise LookupError("Restauração não encontrada.")
+    if doc is None:
+        raise ValueError("Não havia PPS gravado antes desta restauração.")
+    quando = linha.em.strftime("%d/%m/%Y %H:%M") if linha.em else ""
+    return _restaurar(linha.chave, doc, usuario, "desfazer", rid, f"Desfeita a restauração de {quando}")

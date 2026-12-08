@@ -135,7 +135,8 @@ def gravar(banco: str, store: str, chave: str, ops: list, usuario: str, base_ver
     """Aplica as operações com o registro travado. Devolve (nova_versao, houve_mudanca_de_outros).
 
     depois: objeto com .antes(doc_atual) e .depois(c, info_antes, doc_novo, usuario). Roda na mesma
-    transação, com o registro ainda travado (backup dos congelados do PPS). Se falhar, a gravação vale."""
+    transação, com o registro ainda travado (backup dos congelados do PPS). Se falhar, a gravação vale,
+    a não ser que o objeto tenha obrigatorio=True (aí a gravação inteira é desfeita)."""
     for tentativa in range(3):
         try:
             with engine.begin() as c:
@@ -156,7 +157,9 @@ def gravar(banco: str, store: str, chave: str, ops: list, usuario: str, base_ver
                 c.execute(kv_log.insert().values(banco=banco, store=store, chave=chave, versao=nova_ver,
                                                  usuario=usuario, em=agora, qtd_ops=len(ops),
                                                  resumo=_resumo(ops), ops=_gz(ops)))
-                if depois:
+                if depois and getattr(depois, "obrigatorio", False):
+                    depois.depois(c, antes, novo, usuario)          # se falhar, nada é gravado (restauração)
+                elif depois:
                     try:
                         with c.begin_nested():
                             depois.depois(c, antes, novo, usuario)

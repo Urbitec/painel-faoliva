@@ -1,7 +1,8 @@
 /* pe-pos.js — ajustes que rodam depois do código de cada painel.
  * Planejamento Semanal (PPS):
  *  - recarrega sozinho quando outro usuário aponta;
- *  - aba "❄ Congelados": backup de todas as semanas congeladas (guardado pelo servidor). */
+ *  - aba "❄ Congelados": backup de todas as semanas congeladas (guardado pelo servidor), com o
+ *    PPS inteiro de cada congelamento: dá para abrir como estava e restaurar (administrador). */
 (function () {
   'use strict';
   if (!window.__PE) return;
@@ -11,6 +12,18 @@
     try { return typeof S === 'object' && S && 'k' in S && typeof idbGet === 'function' && typeof render === 'function' && typeof OBRAS === 'object'; }
     catch (e) { return false; }
   }
+  /* PPS aberto em modo "backup" (só visualização): não grava e não recarrega com o servidor */
+  var PREVIA = { on: false, pendente: false };
+  function normalizarBase(v) {
+    var o = S.k.split('|')[0], t = S.k.split('|')[1];
+    if (!v.restricoes) v.restricoes = [];
+    if (!v.locais) v.locais = { torres: [], pavs: 0, areas: {} };
+    if (!v.locais.areas) v.locais.areas = {};
+    if (!v.semanas) v.semanas = {};
+    v.obra = OBRAS[o].nome; v.tipo = t;
+    return v;
+  }
+
   if (ehPPS()) {
     var esperando = null;
     var ocupado = function () {
@@ -22,14 +35,11 @@
     var recarregar = function (chave) {
       esperando = null;
       if (!S.k || chave !== 'base:' + S.k) return;
+      if (PREVIA.on) { PREVIA.pendente = true; return; }   // vendo um backup: recarrega ao sair dele
       if (ocupado()) { esperando = setTimeout(function () { recarregar(chave); }, 4000); return; }
       idbGet(S.k).then(function (v) {
-        if (!v || !S.k || chave !== 'base:' + S.k) return;
-        var o = S.k.split('|')[0], t = S.k.split('|')[1];
-        if (!v.restricoes) v.restricoes = [];
-        if (!v.locais) v.locais = { torres: [], pavs: 0, areas: {} };
-        if (!v.locais.areas) v.locais.areas = {};
-        v.obra = OBRAS[o].nome; v.tipo = t;
+        if (!v || !S.k || chave !== 'base:' + S.k || PREVIA.on) return;
+        normalizarBase(v);
         var y = (document.getElementById('main') || document.scrollingElement || document.body).scrollTop;
         S.b = v; render();
         try { (document.getElementById('main') || document.scrollingElement).scrollTop = y; } catch (e) { }
@@ -51,7 +61,8 @@
    * Aqui só mostramos: lista de todas as semanas congeladas e o plano de cada uma,
    * comparado com o que está na planilha hoje. */
   if (ehPPS()) (function () {
-    var CG = { on: false, view: 'lista', id: null, lista: null, chaveLista: null, det: {}, comparar: true, carregando: false, erro: '' };
+    var CG = { on: false, view: 'lista', id: null, lista: null, chaveLista: null, det: {}, comparar: true, carregando: false, erro: '',
+      rest: null, chaveRest: null };
     var $ = function (id) { return document.getElementById(id); };
     var DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex'];
     var e = function (x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -77,7 +88,15 @@
       '.pe-cg .kpi b{display:block;font-size:18px} .pe-cg .kpi span{font-size:11px;color:var(--muted,#5F6670)}' +
       '.pe-cg .wrap{overflow-x:auto}' +
       '.pe-cg .vazio{padding:28px;text-align:center;color:var(--muted,#5F6670)}' +
-      '.pe-cg-voltar{background:var(--fa-red,#D2003F)!important;color:#fff!important;border-color:var(--fa-red,#D2003F)!important}';
+      '.pe-cg-voltar{background:var(--fa-red,#D2003F)!important;color:#fff!important;border-color:var(--fa-red,#D2003F)!important}' +
+      '.pe-cg td.acoes{white-space:nowrap} .pe-cg td.acoes .btn-ghost{margin-left:4px}' +
+      '#pePrevia{position:sticky;top:0;z-index:20;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 10px;' +
+      'padding:10px 14px;background:#FFF3DC;border:1px solid #F0C36D;border-radius:8px;color:#5C3D00;font-size:12.5px;line-height:1.45;' +
+      'box-shadow:0 2px 6px rgba(0,0,0,.08)}' +
+      '#pePrevia .txt{flex:1;min-width:260px} #pePrevia b{color:#3D2800}' +
+      '#pePrevia .btn-ghost{white-space:nowrap} #pePrevia .pe-rest{background:#1F7A3E!important;color:#fff!important;border-color:#1F7A3E!important}' +
+      'body.pe-previa #btnAdmin{display:none!important}' +
+      'body.pe-previa #saved{color:#8A5A00;font-weight:700}';
     document.head.appendChild(css);
 
     /* botão da aba */
@@ -88,11 +107,11 @@
     aba.textContent = '❄ Congelados';
     aba.title = 'Backup de todas as semanas congeladas';
     tabs.appendChild(aba);
-    aba.addEventListener('click', function (ev) { ev.stopPropagation(); abrirLista(); });
+    aba.addEventListener('click', function (ev) { ev.stopPropagation(); if (PREVIA.on) sairPrevia(true); abrirLista(); });
     // clicar em qualquer outra aba (ou trocar de obra) sai dos congelados
     tabs.addEventListener('click', function (ev) { var b = ev.target.closest('.tab'); if (b && b !== aba && b.dataset.tab) CG.on = false; }, true);
     var troca = $('btnTroca');
-    if (troca) troca.addEventListener('click', function () { CG.on = false; CG.lista = null; aba.classList.remove('on'); }, true);
+    if (troca) troca.addEventListener('click', function () { if (PREVIA.on) sairPrevia(false); CG.on = false; CG.lista = null; CG.rest = null; aba.classList.remove('on'); }, true);
 
     /* o PPS redesenha tudo por render(): enquanto a aba estiver aberta, desenhamos a nossa */
     var renderOriginal = render;
@@ -126,12 +145,131 @@
     // a planilha redesenha a barra de botões sozinha às vezes: recoloca o atalho
     try { new MutationObserver(function () { if (!CG.on && S.k) atalhoPlanilha(); }).observe($('page'), { childList: true, subtree: true }); } catch (x) { }
 
-    function abrirLista() { CG.on = true; CG.view = 'lista'; CG.id = null; render(); var m = $('main'); if (m) m.scrollTop = 0; carregarLista(); }
+    function abrirLista() { if (PREVIA.on) sairPrevia(true); CG.on = true; CG.view = 'lista'; CG.id = null; render(); var m = $('main'); if (m) m.scrollTop = 0; carregarLista(); }
     function abrirDet(id) { CG.on = true; CG.view = 'det'; CG.id = id; render(); var m = $('main'); if (m) m.scrollTop = 0; if (!CG.det[id]) carregarDet(id); }
     function voltarAtual() { CG.on = false; S.tab = 'planilha'; render(); var m = $('main'); if (m) m.scrollTop = 0; }
 
-    async function api(url) {
-      var r = await fetch(url, { credentials: 'same-origin', headers: { 'Cache-Control': 'no-store' } });
+    /* ---------- backup completo: abrir o PPS como estava (só visualização) e restaurar ---------- */
+    var avisouPrevia = 0;
+    function avisoPrevia() {
+      if (Date.now() - avisouPrevia < 8000) return;
+      avisouPrevia = Date.now();
+      toast('Você está vendo um backup: o que mudar aqui não é salvo.', 4000);
+    }
+    // enquanto o backup estiver aberto, nada vai para o servidor
+    var saveOrig = save, idbPutOrig = idbPut, idbDelOrig = idbDel, showSavedOrig = showSaved;
+    save = function () { if (PREVIA.on) { avisoPrevia(); return; } return saveOrig.apply(this, arguments); };
+    idbPut = function () { if (PREVIA.on) { avisoPrevia(); return Promise.resolve(); } return idbPutOrig.apply(this, arguments); };
+    idbDel = function () { if (PREVIA.on) { avisoPrevia(); return Promise.resolve(); } return idbDelOrig.apply(this, arguments); };
+    showSaved = function () {
+      if (PREVIA.on) { var el = $('saved'); if (el) el.textContent = '👁 Backup de ' + dataHora(PREVIA.quando) + ' · só visualização'; return; }
+      return showSavedOrig.apply(this, arguments);
+    };
+
+    function admin() { try { return !!(window.__PE && window.__PE.admin()); } catch (x) { return false; } }
+
+    async function entrarPrevia(tipo, id) {
+      var url = tipo === 'antes' ? '/api/pps/restauracoes/' + id + '/antes' : '/api/pps/congelados/' + id + '/completo';
+      var k = S.k, d;
+      toast('Abrindo o backup…', 1500);
+      try { d = await api(url); } catch (x) { toast('Não foi possível abrir o backup: ' + x.message, 6000); return; }
+      if (S.k !== k || !d || !d.doc) return;
+      if (!PREVIA.on) PREVIA.atual = S.b;
+      PREVIA.on = true; PREVIA.tipo = tipo; PREVIA.id = id;
+      if (tipo === 'antes') {
+        PREVIA.quando = d.em;
+        PREVIA.titulo = 'como estava <b>antes da restauração de ' + e(dataHora(d.em)) + '</b>';
+      } else {
+        PREVIA.quando = d.registrado_em;
+        PREVIA.titulo = 'como estava ao congelar a <b>semana ' + e(dmA(d.semana)) + '</b>, em <b>' + e(dataHora(d.registrado_em)) + '</b>' +
+          (d.congelado_por ? ' por <b>' + e(d.congelado_por) + '</b>' : '');
+      }
+      S.b = normalizarBase(d.doc);
+      CG.on = false; S.tab = 'planilha';
+      document.body.classList.add('pe-previa');
+      try { pickWeek(); } catch (x) { }
+      faixaPrevia();
+      render();
+      var m = $('main'); if (m) m.scrollTop = 0;
+    }
+
+    function faixaPrevia() {
+      var f = $('pePrevia');
+      if (!f) { f = document.createElement('div'); f.id = 'pePrevia'; var m = $('main'); m.insertBefore(f, m.firstChild); }
+      var btRest = '';
+      if (admin()) btRest = '<button class="btn-ghost pe-rest" data-p="restaurar">' + (PREVIA.tipo === 'antes' ? '↺ Voltar o PPS para este estado' : '↺ Restaurar este backup') + '</button>';
+      f.innerHTML = '<div class="txt">👁 Você está vendo o PPS inteiro ' + PREVIA.titulo + '. Dá para navegar em todas as abas e meses. ' +
+        '<b>Nada do que mudar aqui é salvo.</b>' + (admin() ? '' : ' Para restaurar, fale com um administrador.') + '</div>' +
+        btRest + '<button class="btn-ghost" data-p="lista">❄ Todos os congelados</button>' +
+        '<button class="btn-ghost pe-cg-voltar" data-p="sair">← Voltar para a planilha atual</button>';
+      f.querySelectorAll('[data-p]').forEach(function (b) {
+        b.onclick = function (ev) {
+          ev.stopPropagation();
+          var a = b.dataset.p;
+          if (a === 'restaurar') restaurar();
+          else if (a === 'lista') abrirLista();
+          else sairPrevia(true);
+        };
+      });
+    }
+
+    function sairPrevia(recarregarTela) {
+      if (!PREVIA.on) return;
+      PREVIA.on = false; PREVIA.pendente = false;
+      document.body.classList.remove('pe-previa');
+      var f = $('pePrevia'); if (f) f.remove();
+      var atual = PREVIA.atual; PREVIA.atual = null;
+      if (atual) S.b = atual;
+      if (!recarregarTela || !S.k) return;
+      S.tab = 'planilha';
+      try { pickWeek(); } catch (x) { }
+      render();
+      recarregarDoServidor();
+    }
+
+    function recarregarDoServidor() {
+      var k = S.k;
+      return idbGet(k).then(function (v) {
+        if (!v || S.k !== k || PREVIA.on) return;
+        S.b = normalizarBase(v);
+        try { pickWeek(); } catch (x) { }
+        render();
+      });
+    }
+
+    async function restaurar() {
+      if (!admin()) return;
+      var obra = (PREVIA.atual && PREVIA.atual.obra) || S.b.obra || '';
+      var msg = PREVIA.tipo === 'antes'
+        ? 'Voltar o PPS ' + obra + ' para como estava antes da restauração de ' + dataHora(PREVIA.quando) + '?'
+        : 'Restaurar o PPS ' + obra + ' para como estava em ' + dataHora(PREVIA.quando) + '?';
+      msg += '\n\nVolta TUDO: todas as semanas e meses, apontamentos, restrições, cadastro e locais.' +
+        '\nO que está no PPS agora fica guardado em "Restaurações" (aba ❄ Congelados) e dá para desfazer.';
+      if (!confirm(msg)) return;
+      var url = PREVIA.tipo === 'antes' ? '/api/pps/restauracoes/' + PREVIA.id + '/desfazer' : '/api/pps/congelados/' + PREVIA.id + '/restaurar';
+      try { await api(url, 'POST'); }
+      catch (x) { toast('Não foi possível restaurar: ' + x.message, 7000); return; }
+      CG.lista = null; CG.rest = null; CG.det = {};
+      sairPrevia(false);
+      S.tab = 'planilha';
+      await recarregarDoServidor();
+      toast('PPS restaurado. O estado anterior ficou guardado em ❄ Congelados → Restaurações.', 6000);
+    }
+
+    async function desfazerDireto(rid) {
+      var r = (CG.rest || []).filter(function (x) { return x.id === rid; })[0];
+      if (!r || !admin()) return;
+      if (!confirm('Voltar o PPS para como estava antes da restauração de ' + dataHora(r.em) + '?\n\nO que está no PPS agora também fica guardado e dá para desfazer.')) return;
+      try { await api('/api/pps/restauracoes/' + rid + '/desfazer', 'POST'); }
+      catch (x) { toast('Não foi possível desfazer: ' + x.message, 7000); return; }
+      CG.lista = null; CG.rest = null; CG.det = {};
+      await recarregarDoServidor();
+      abrirLista();
+      toast('Pronto: o PPS voltou para como estava antes daquela restauração.', 6000);
+    }
+
+    async function api(url, metodo) {
+      var r = await fetch(url, { method: metodo || 'GET', credentials: 'same-origin', headers: { 'Cache-Control': 'no-store' } });
       if (r.status === 401) { (window.top || window).location.href = '/login?motivo=expirou'; throw new Error('sessão expirada'); }
       var d = null; try { d = await r.json(); } catch (x) { }
       if (!r.ok) throw new Error((d && d.detail) || ('erro ' + r.status));
@@ -139,7 +277,10 @@
     }
     async function carregarLista() {
       var k = S.k; CG.carregando = true; CG.erro = '';
-      try { var d = await api('/api/pps/congelados?chave=' + encodeURIComponent(k)); if (S.k === k) { CG.lista = d; CG.chaveLista = k; } }
+      try {
+        var d = await api('/api/pps/congelados?chave=' + encodeURIComponent(k)); if (S.k === k) { CG.lista = d; CG.chaveLista = k; }
+        var rr = await api('/api/pps/restauracoes?chave=' + encodeURIComponent(k)); if (S.k === k) { CG.rest = rr; CG.chaveRest = k; }
+      }
       catch (x) { CG.erro = x.message; }
       CG.carregando = false;
       if (CG.on && CG.view === 'lista') desenhar();
@@ -171,21 +312,41 @@
       if (!L) return topo + '<div class="card"><div class="vazio">' + (CG.erro ? 'Não foi possível carregar: ' + e(CG.erro) : 'Carregando…') + '</div></div>';
       var linhas = L.map(function (r) {
         var st = null; try { st = S.b.semanas[r.semana] ? wkStats(r.semana) : null; } catch (x) { }
-        return '<tr class="cg-l" data-id="' + r.id + '">' +
+        var obs = r.origem === 'registro_inicial' ? 'congelada antes do backup' : r.origem === 'restauracao' ? 'voltou numa restauração' : '';
+        return '<tr class="cg-l" data-id="' + r.id + '" data-c="' + (r.tem_completo ? 1 : 0) + '">' +
           '<td class="txt"><b>' + e(dmA(r.semana)) + '</b></td>' +
-          '<td>' + e(dataHora(r.registrado_em)) + (r.origem === 'registro_inicial' ? '<br><small class="note" style="margin:0">congelada antes do backup</small>' : '') + '</td>' +
+          '<td>' + e(dataHora(r.registrado_em)) + (obs ? '<br><small class="note" style="margin:0">' + obs + '</small>' : '') + '</td>' +
           '<td class="txt">' + e(r.congelado_por_nome || 'não registrado') + '</td>' +
           '<td>' + (r.qtd_pacotes || 0) + '</td>' +
           '<td class="txt">' + situacao(r) + '</td>' +
           '<td>' + (st ? pc(st.ppc) : '—') + '</td>' +
-          '<td><button class="btn-ghost" data-a="abrir" data-id="' + r.id + '">Abrir</button></td></tr>';
+          '<td>' + (r.tem_completo ? '<span class="tag ok" title="Guarda o PPS inteiro: todas as semanas, apontamentos, restrições e cadastro">Completo</span>'
+            : '<span class="tag" title="Feito antes do backup completo existir e sem histórico para remontar">Só o plano</span>') + '</td>' +
+          '<td class="acoes">' + (r.tem_completo
+            ? '<button class="btn-ghost" data-a="previa" data-id="' + r.id + '">Abrir</button><button class="btn-ghost" data-a="abrir" data-id="' + r.id + '">Plano da semana</button>'
+            : '<button class="btn-ghost" data-a="abrir" data-id="' + r.id + '">Abrir</button>') + '</td></tr>';
       }).join('');
       return topo + '<div class="card"><h3>Semanas congeladas <small>backup no servidor · ' + e(S.b.obra || '') + '</small></h3>' +
-        '<div class="note" style="margin:0 0 10px">Cada vez que uma semana é congelada, o sistema guarda uma cópia do plano combinado. ' +
-        'A cópia fica aqui mesmo se a semana for descongelada depois, congelada de novo ou se a base for substituída.</div>' +
-        (L.length ? '<div class="wrap"><table><thead><tr><th class="txt">Semana</th><th>Congelada em</th><th class="txt">Por</th><th>Pacotes no plano</th><th class="txt">Situação</th><th>PPC atual da semana</th><th></th></tr></thead><tbody>' + linhas + '</tbody></table></div>'
+        '<div class="note" style="margin:0 0 10px">Cada vez que uma semana é congelada, o sistema guarda um backup do <b>PPS inteiro</b> ' +
+        '(todas as semanas e meses, apontamentos, restrições, cadastro e locais). <b>Abrir</b> mostra o PPS como estava naquele momento' +
+        (admin() ? ', e dali dá para restaurar' : '') + '. O backup fica aqui mesmo se a semana for descongelada depois, congelada de novo ou se a base for substituída.</div>' +
+        (L.length ? '<div class="wrap"><table><thead><tr><th class="txt">Semana</th><th>Congelada em</th><th class="txt">Por</th><th>Pacotes no plano</th><th class="txt">Situação</th><th>PPC atual da semana</th><th>Backup</th><th></th></tr></thead><tbody>' + linhas + '</tbody></table></div>'
           : '<div class="vazio">Nenhuma semana congelada neste PPS ainda. Use <b>❄ Congelar</b> na Planilha depois da reunião de planejamento.</div>') +
-        '</div>';
+        '</div>' + htmlRestauracoes();
+    }
+
+    function htmlRestauracoes() {
+      var L = CG.chaveRest === S.k ? CG.rest : null;
+      if (!L || !L.length) return '';
+      var linhas = L.map(function (r) {
+        return '<tr><td>' + e(dataHora(r.em)) + '</td><td class="txt">' + e(r.restaurado_por_nome || r.restaurado_por || '') + '</td>' +
+          '<td class="txt">' + e(r.descricao || '') + '</td>' +
+          '<td class="acoes"><button class="btn-ghost" data-a="antes" data-id="' + r.id + '">Ver como estava antes</button>' +
+          (admin() ? '<button class="btn-ghost" data-a="desfazer" data-id="' + r.id + '">Voltar para antes desta restauração</button>' : '') + '</td></tr>';
+      }).join('');
+      return '<div class="card"><h3>Restaurações <small>o PPS de antes de cada restauração fica guardado</small></h3>' +
+        '<div class="wrap"><table><thead><tr><th>Quando</th><th class="txt">Por</th><th class="txt">O que foi restaurado</th><th></th></tr></thead><tbody>' +
+        linhas + '</tbody></table></div></div>';
     }
 
     /* compara o plano congelado com o que está na planilha hoje */
@@ -207,11 +368,13 @@
       var r = CG.det[CG.id];
       if (!r) return topo + '</div><div class="card"><div class="vazio">' + (CG.erro ? 'Não foi possível abrir: ' + e(CG.erro) : 'Carregando…') + '</div></div>';
       var D = r.dados, A = analisar(D), cmp = CG.comparar && !!A.W;
-      topo += '<button class="btn-ghost" data-a="excel">Excel</button>' +
+      topo += (r.tem_completo ? '<button class="btn-ghost" data-a="previa" data-id="' + r.id + '">👁 Ver PPS completo deste backup</button>' : '') +
+        '<button class="btn-ghost" data-a="excel">Excel</button>' +
         (A.W ? '<label style="display:flex;gap:6px;align-items:center;font-size:12px;font-weight:600"><input type="checkbox" data-a="comparar"' + (CG.comparar ? ' checked' : '') + '> Comparar com a planilha atual</label>' : '') + '</div>';
       var cab = '<div class="card"><h3>Semana ' + e(dmA(D.semana)) + ' <small>' + situacao(r) + '</small></h3>' +
         '<div class="note" style="margin:0">Congelada em ' + e(dataHora(r.registrado_em)) + ' por <b>' + e(r.congelado_por_nome || 'não registrado') + '</b>' +
-        (r.origem === 'registro_inicial' ? ' · congelada antes do backup existir: a cópia foi feita na primeira gravação depois da atualização do sistema' : '') + '.</div>' +
+        (r.origem === 'registro_inicial' ? ' · congelada antes do backup existir: a cópia foi feita na primeira gravação depois da atualização do sistema' : '') + '.' +
+        (r.tem_completo ? '' : ' Este congelamento guarda só o plano da semana (não há backup do PPS inteiro).') + '</div>' +
         '<div class="kpis"><div class="kpi"><b>' + Object.keys(D.plano || {}).length + '</b><span>pacotes no plano</span></div>' +
         '<div class="kpi"><b>' + A.locais + '</b><span>locais/dia planejados</span></div>' +
         (A.W ? '<div class="kpi"><b>' + A.alt + '</b><span>locais alterados depois</span></div>' +
@@ -291,12 +454,17 @@
           ev.stopPropagation();
           if (a === 'atual') voltarAtual();
           else if (a === 'lista') abrirLista();
-          else if (a === 'recarregar') { CG.lista = null; desenhar(); carregarLista(); }
+          else if (a === 'recarregar') { CG.lista = null; CG.rest = null; desenhar(); carregarLista(); }
           else if (a === 'abrir') abrirDet(+el.dataset.id);
+          else if (a === 'previa') entrarPrevia('congelado', +el.dataset.id);
+          else if (a === 'antes') entrarPrevia('antes', +el.dataset.id);
+          else if (a === 'desfazer') desfazerDireto(+el.dataset.id);
           else if (a === 'excel') excel();
         };
       });
-      pg.querySelectorAll('tr.cg-l').forEach(function (tr) { tr.onclick = function () { abrirDet(+tr.dataset.id); }; });
+      pg.querySelectorAll('tr.cg-l').forEach(function (tr) {
+        tr.onclick = function () { if (tr.dataset.c === '1') entrarPrevia('congelado', +tr.dataset.id); else abrirDet(+tr.dataset.id); };
+      });
     }
   })();
 })();
