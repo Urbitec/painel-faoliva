@@ -64,6 +64,8 @@ def _vendor_url(m: re.Match) -> str:
 def preparar_painel(html: str) -> tuple[str, dict]:
     info = {}
     html, n = RX_ADMIN.subn("(window.__PE&&window.__PE.admin())", html)
+    html, n2 = RX_ADMIN_REACT.subn("(window.__PE&&window.__PE.admin())", html)
+    n += n2
     # arquivo que saiu do servidor (app.exportar) e voltou: mesmo login pelo AD
     html = html.replace("(window.__PE!==undefined?!!(window.__PE&&window.__PE.admin()):true)", "(window.__PE&&window.__PE.admin())")
     info["login_admin_trocado"] = n or int("(window.__PE&&window.__PE.admin())" in html)   # arquivo que já passou pelo servidor
@@ -257,3 +259,9 @@ def ler_arquivo(vid: int, nome: str) -> bytes | None:
             return None
         _cache[ch] = caminho.read_text(encoding="utf-8").replace("__V__", str(vid)).encode("utf-8")
     return _cache[ch]
+
+
+# Paineis em React (ex.: Fluxo): if (loginUser === 'Admin' && loginPass === 'orçamento')
+RX_ADMIN_REACT = re.compile(
+    r"""[\w$.]+\s*===?\s*(['"])Admin\1\s*&&\s*[\w$.]+\s*===?\s*(['"])or(?:ç|c)amento\2"""
+)
