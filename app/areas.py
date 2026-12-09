@@ -11,6 +11,8 @@ AREAS = [
      "desc": "Programação semanal da produção no canteiro e planejamento geral das obras."},
     {"id": "suprimentos", "nome": "Suprimentos/Contratos", "c": "#E8A33D", "t": "#FBEEDB",
      "desc": "Atendimento dos pedidos das obras, prazos de entrega e custo das compras e contratações."},
+    {"id": "maoobra", "nome": "Mão de Obra/Diário de Obra", "c": "#4F9C9C", "t": "#E4F2F2",
+     "desc": "Planejamento do efetivo das obras (planejado × replanejado no curto, médio e longo prazo) e indicadores do diário de obras."},
     {"id": "desenvolvimento", "nome": "Desenvolvimento", "c": "#D2003F", "t": "#FCE8EE",
      "desc": "Estudos e indicadores de novos empreendimentos."},
 ]
