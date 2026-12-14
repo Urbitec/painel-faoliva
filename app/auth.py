@@ -13,8 +13,27 @@ log = logging.getLogger("painel.auth")
 
 ORDEM = {"leitor": 0, "editor": 1, "admin": 2}
 
+# Tentativas de login erradas por usuário: freia quem chuta senha e evita travar a conta no AD.
+# shortcut: fica na memória de cada worker (2 no serviço), então o limite real é até 2x; se crescer, guardar no banco.
+TENTATIVAS_MAX, JANELA_S = 5, 15 * 60
+_falhas: dict[str, list[float]] = {}
+
+
+def _recentes(username: str) -> list[float]:
+    agora = time.time()
+    lst = [t for t in _falhas.get(username, []) if agora - t < JANELA_S]
+    if lst:
+        _falhas[username] = lst
+    else:
+        _falhas.pop(username, None)
+    return lst
+
 
 class ErroLogin(Exception):
+    pass
+
+
+class SenhaErrada(ErroLogin):
     pass
 
 
@@ -31,7 +50,7 @@ def _ldap_autenticar(username: str, senha: str) -> dict:
         srv = Server(config.LDAP_SERVER, get_info=None, connect_timeout=5)
         con = Connection(srv, user=upn, password=senha, authentication=SIMPLE, receive_timeout=10)
         if not con.bind():
-            raise ErroLogin("Usuário ou senha inválidos.")
+            raise SenhaErrada("Usuário ou senha inválidos.")
         con.search(config.LDAP_BASE_DN,
                    f"(&(objectClass=user)(sAMAccountName={escape_filter_chars(username)}))",
                    attributes=["displayName", "mail", "memberOf", "userAccountControl"])
@@ -68,13 +87,20 @@ def autenticar(username: str, senha: str) -> dict:
         username = username.split("\\", 1)[1]
     if "@" in username:
         username = username.split("@", 1)[0]
-    if not username:
+    if not username or len(username) > 100:
         raise ErroLogin("Informe o usuário.")
+    if len(_recentes(username)) >= TENTATIVAS_MAX:
+        raise ErroLogin("Muitas tentativas erradas. Espere 15 minutos e tente de novo.")
 
     if config.AUTH_MODE == "dev":
         info = {"nome": username.title(), "email": "", "admin_ad": False}
     else:
-        info = _ldap_autenticar(username, senha)
+        try:
+            info = _ldap_autenticar(username, senha)
+        except SenhaErrada:
+            _falhas.setdefault(username, []).append(time.time())
+            raise
+        _falhas.pop(username, None)
 
     with engine.begin() as c:
         u = c.execute(select(usuarios).where(usuarios.c.username == username)).mappings().first()

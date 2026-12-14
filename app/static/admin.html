@@ -4,96 +4,104 @@
 <meta charset="UTF-8"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/static/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Admin | Painel Engenharia | F A Oliva</title>
+<link rel="stylesheet" href="/static/base.css">
 <style>
-:root{--red:#D2003F;--red-d:#A80032;--ink:#262B31;--muted:#5F6670;--line:#E3E6EA;--bg:#F6F7F9}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:13px}
-button,select,input{font:inherit;color:inherit}
-header{background:#fff;border-bottom:3px solid var(--red);display:flex;align-items:center;gap:20px;padding:12px 24px}
-header img{height:32px}
-header h1{font-size:15px;font-weight:800;letter-spacing:.4px;text-transform:uppercase}
-header h1 b{color:var(--red)}
+body{font-size:13px}
+header{background:#fff;border-bottom:1px solid var(--line);box-shadow:inset 0 -3px 0 var(--red);display:flex;align-items:center;gap:16px;padding:12px 24px 15px;flex-wrap:wrap}
 header .sp{flex:1}
-header a{color:var(--red);font-weight:700;text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:5px 12px;font-size:12.5px}
-nav{display:flex;gap:4px;padding:0 24px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto}
-nav button{background:none;border:0;border-bottom:3px solid transparent;padding:11px 14px;font-weight:700;color:var(--muted);cursor:pointer;white-space:nowrap}
-nav button.on{color:var(--ink);border-color:var(--red)}
-main{max-width:1180px;margin:0 auto;padding:24px}
-.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+header .tag{background:var(--red-t);color:var(--red-d)}
+nav{display:flex;gap:2px;padding:0 24px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto;position:sticky;top:0;z-index:10}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 14px 10px;font-weight:700;color:var(--muted);white-space:nowrap}
+nav button:hover{color:var(--ink)}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--red)}
+main{max-width:1200px;margin:0 auto;padding:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;margin-bottom:16px;box-shadow:var(--sh)}
 .card h2{font-size:16px;font-weight:800;margin-bottom:4px}
-.note{color:var(--muted);line-height:1.55;margin-bottom:12px}
+.note{color:var(--muted);line-height:1.55;margin-bottom:14px;max-width:860px}
+.tabela{overflow-x:auto;margin:0 -4px;padding:0 4px}
 table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--muted);background:#FAFBFC}
-.btn{background:var(--red);color:#fff;border:0;border-radius:7px;padding:8px 14px;font-weight:800;cursor:pointer}
-.btn:hover{background:var(--red-d)}
-.btn2{background:#fff;border:1px solid #CDD2D8;border-radius:7px;padding:6px 12px;font-weight:700;cursor:pointer}
-.btn2:hover{border-color:var(--red);color:var(--red)}
-select,input[type=text]{border:1px solid #CDD2D8;border-radius:6px;padding:6px 8px;background:#FAFBFC}
-.tag{font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;background:#F0F2F5;color:#3A4048;display:inline-block}
-.tag.ok{background:#E7F4EC;color:#1F7A3E}.tag.warn{background:#FFF3DC;color:#8A5A00}.tag.bad{background:#FCE8EE;color:var(--red-d)}
-.msg{padding:10px 12px;border-radius:8px;margin-top:12px;line-height:1.5}
-.msg.ok{background:#E7F4EC;color:#1F7A3E}.msg.erro{background:#FCE8EE;color:var(--red-d)}
-.hidden{display:none}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--soft);font-weight:700}
+tbody tr:hover td{background:#FBFBFC}
+td.sub{background:var(--soft)!important;padding:12px}
+td.sub table{background:#fff;border:1px solid var(--line);border-radius:8px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
-small{color:var(--muted)}
-.mono{font-family:Consolas,monospace;font-size:12px}
+.vazio{padding:28px;text-align:center;color:var(--muted)}
+.carregando{display:flex;justify-content:center;padding:40px}
 </style>
 </head>
 <body>
-<header><img src="/logo.png" alt="F A Oliva"><h1>Painel <b>Engenharia</b> · Admin</h1><span class="sp"></span><a href="/">Voltar aos painéis</a><a href="/logout">Sair</a></header>
-<nav id="nav">
-  <button data-t="versoes" class="on">Versões</button>
-  <button data-t="usuarios">Usuários</button>
-  <button data-t="politica">Quem pode editar</button>
-  <button data-t="atividade">Atividade</button>
-  <button data-t="dados">Dados salvos</button>
+<header>
+  <div class="brand"><img src="/logo.png" alt="F A Oliva"><span class="sep"></span><h1>Painel <b>Engenharia</b></h1><span class="tag">Admin</span></div>
+  <span class="sp"></span>
+  <a class="btn ghost sm" href="/">← Voltar aos painéis</a><a class="btn ghost sm" href="/logout">Sair</a>
+</header>
+<nav id="nav" role="tablist" aria-label="Seções do admin">
+  <button role="tab" data-t="versoes">Versões</button>
+  <button role="tab" data-t="usuarios">Usuários</button>
+  <button role="tab" data-t="politica">Quem pode editar</button>
+  <button role="tab" data-t="atividade">Atividade</button>
+  <button role="tab" data-t="dados">Dados salvos</button>
 </nav>
-<main id="m"></main>
+<main id="m" role="tabpanel" aria-live="polite"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dt = s => s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+let toastT;
+function toast(txt, erro) {
+  const t = $('#toast'); t.textContent = txt; t.classList.toggle('erro', !!erro); t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), erro ? 7000 : 3000);
+}
 async function api(m, u, b) {
   const o = { method: m, headers: {} };
-  if (b instanceof FormData) o.body = b; else if (b !== undefined) { o.body = JSON.stringify(b); o.headers['Content-Type'] = 'application/json'; }
+  if (b !== undefined) { o.body = JSON.stringify(b); o.headers['Content-Type'] = 'application/json'; }
   const r = await fetch(u, o);
   if (r.status === 401) { location.href = '/login?next=/admin&motivo=expirou'; throw new Error('sessão'); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.detail || 'Erro ' + r.status);
   return d;
 }
+const TELAS = {}, F = {};   // F: estado dos filtros/históricos abertos entre redesenhos
 let aba = 'versoes';
-$('#nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; aba = b.dataset.t; document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b)); render(); };
-const TELAS = {};
-function render() { $('#m').innerHTML = '<div class="card">Carregando…</div>'; TELAS[aba]().catch(e => $('#m').innerHTML = `<div class="card"><div class="msg erro">${esc(e.message)}</div></div>`); }
+function irAba(t) {
+  aba = TELAS[t] ? t : 'versoes';
+  $$('nav button').forEach(x => x.setAttribute('aria-selected', x.dataset.t === aba));
+  if (location.hash.slice(1) !== aba) history.replaceState(null, '', '#' + aba);
+  render();
+}
+$('#nav').onclick = e => { const b = e.target.closest('button'); if (b) irAba(b.dataset.t); };
+function render() {
+  $('#m').innerHTML = '<div class="carregando"><div class="spin"></div></div>';
+  TELAS[aba]().catch(e => $('#m').innerHTML = `<div class="card"><div class="msg erro">${esc(e.message)}</div></div>`);
+}
+const tabela = (cab, linhas, vazio) => `<div class="tabela"><table><thead><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${linhas || `<tr><td colspan="${cab.length}" class="vazio">${vazio}</td></tr>`}</tbody></table></div>`;
 
 /* ---------- versões (por área / painel) ---------- */
 const ORIGEM = { migracao: 'versão única antiga', publicar: '' };
+F.hist = {};
 TELAS.versoes = async () => {
   const areas = await api('GET', '/api/admin/paineis');
-  const aberto = TELAS._hist || {};
-  $('#m').innerHTML = `
-  ${areas.map(a => `<div class="card" style="border-left:5px solid ${a.c}"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">${esc(a.nome)}</h2>
-    ${a.paineis.length ? `<a class="btn2" style="text-decoration:none" href="/api/admin/exportar/${a.id}" title="Arquivo no formato da Engenharia, com os painéis desta área na versão que está no ar">⬇ Baixar arquivo da área</a>` : ''}</div>
-    ${a.paineis.length ? `<table><thead><tr><th>Painel</th><th>No ar</th><th></th></tr></thead><tbody>
-    ${a.paineis.map(p => { const at = p.versoes.find(v => v.id === p.versao_id);
-      return `<tr><td><b>${esc(p.nome)}</b><br><small class="mono">${esc(p.key)}</small></td>
+  $('#m').innerHTML = `<p class="note">A TI publica pelo servidor (<span class="mono">python -m app.publicar &lt;área&gt; arquivo.html</span>). Aqui dá para ver o histórico de cada painel e voltar uma versão.</p>` +
+  areas.map(a => `<div class="card" style="border-left:4px solid ${a.c}"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">${esc(a.nome)}</h2>
+    ${a.paineis.length ? `<a class="btn ghost sm" href="/api/admin/exportar/${a.id}" title="Arquivo no formato da Engenharia, com os painéis desta área na versão que está no ar">⬇ Baixar arquivo da área</a>` : ''}</div>
+    ${a.paineis.length ? tabela(['Painel', 'No ar', ''], a.paineis.map(p => { const at = p.versoes.find(v => v.id === p.versao_id), ab = F.hist[p.key];
+      return `<tr><td><b>${esc(p.nome)}</b>${p.oculto ? ' <span class="tag">oculto</span>' : ''}<br><small class="mono">${esc(p.key)}</small></td>
         <td>${at ? `<b>v${at.numero}</b> · ${dt(at.publicado_em)}<br><small>${esc(at.publicado_por || '')} · ${esc(at.arquivo || '')}</small>` : '—'}</td>
-        <td><button class="btn2" data-h="${esc(p.key)}">${aberto[p.key] ? 'Fechar histórico' : 'Histórico (' + p.versoes.length + ')'}</button></td></tr>
-      ${aberto[p.key] ? `<tr><td colspan="3" style="background:#FAFBFC"><table><thead><tr><th>Versão</th><th>Publicado</th><th>Arquivo</th><th></th></tr></thead><tbody>
-        ${p.versoes.map(v => `<tr><td><b>v${v.numero}</b>${v.id === p.versao_id ? ' <span class="tag ok">no ar</span>' : ''}${ORIGEM[v.origem] ? ' <span class="tag">' + ORIGEM[v.origem] + '</span>' : ''}
-          ${(v.avisos || []).map(x => '<br><span class="tag warn">' + esc(x) + '</span>').join('')}</td>
+        <td style="text-align:right"><button class="btn ghost sm" data-h="${esc(p.key)}" aria-expanded="${!!ab}">${ab ? 'Fechar histórico' : 'Histórico (' + p.versoes.length + ')'}</button></td></tr>
+      ${ab ? `<tr><td colspan="3" class="sub">${tabela(['Versão', 'Publicado', 'Arquivo', ''], p.versoes.map(v => `<tr><td><b>v${v.numero}</b>${v.id === p.versao_id ? ' <span class="tag ok">no ar</span>' : ''}${ORIGEM[v.origem] ? ' <span class="tag">' + ORIGEM[v.origem] + '</span>' : ''}
+          ${(v.avisos || []).map(x => '<br><span class="tag warn" style="white-space:normal">' + esc(x) + '</span>').join('')}</td>
           <td>${dt(v.publicado_em)}<br><small>${esc(v.publicado_por || '')}</small></td><td><small>${esc(v.arquivo || '')}</small></td>
-          <td>${v.id === p.versao_id ? '' : `<button class="btn2" data-at="${v.id}" data-k="${esc(p.key)}" data-n="${v.numero}">Colocar no ar</button>`}</td></tr>`).join('')}
-        </tbody></table></td></tr>` : ''}`; }).join('')}
-    </tbody></table>` : '<p class="note" style="margin:0">Nenhum painel nesta área ainda. Ele aparece no portal quando a TI publicar o primeiro arquivo da área.</p>'}
-  </div>`).join('')}<div id="vMsg"></div>`;
-  document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { const k = b.dataset.h; TELAS._hist = { ...aberto, [k]: !aberto[k] }; render(); });
-  document.querySelectorAll('[data-at]').forEach(b => b.onclick = async () => {
+          <td style="text-align:right">${v.id === p.versao_id ? '' : `<button class="btn ghost sm" data-at="${v.id}" data-k="${esc(p.key)}" data-n="${v.numero}">Colocar no ar</button>`}</td></tr>`).join(''), '')}</td></tr>` : ''}`; }).join(''), '')
+    : '<p class="note" style="margin:0">Nenhum painel nesta área ainda. Ele aparece no portal quando a TI publicar o primeiro arquivo da área.</p>'}
+  </div>`).join('');
+  $$('[data-h]').forEach(b => b.onclick = () => { F.hist[b.dataset.h] = !F.hist[b.dataset.h]; render(); });
+  $$('[data-at]').forEach(b => b.onclick = async () => {
     if (!confirm('Colocar a versão v' + b.dataset.n + ' de "' + b.dataset.k + '" no ar para todos? Os outros painéis não mudam.')) return;
-    try { await api('POST', `/api/admin/paineis/${encodeURIComponent(b.dataset.k)}/versoes/${b.dataset.at}/ativar`); render(); }
-    catch (e) { $('#vMsg').innerHTML = `<div class="msg erro">${esc(e.message)}</div>`; }
+    try { await api('POST', `/api/admin/paineis/${encodeURIComponent(b.dataset.k)}/versoes/${b.dataset.at}/ativar`); toast('Versão v' + b.dataset.n + ' no ar.'); render(); }
+    catch (e) { toast(e.message, true); }
   });
 };
 
@@ -105,22 +113,31 @@ TELAS.usuarios = async () => {
   <div class="card"><h2>Usuários</h2>
     <p class="note">Qualquer pessoa da rede (AD) pode entrar; no primeiro acesso ela fica como <b>${esc(perfis.leitor)}</b>.
     <b>${esc(perfis.editor)}</b> pode lançar no Planejamento Semanal (plano, apontamento, restrições). <b>${esc(perfis.admin)}</b> atualiza as bases de todos os painéis, cadastra no PPS e acessa esta tela.</p>
-    <div class="row"><input type="text" id="nu" placeholder="usuário da rede (ex.: joao.silva)"><select id="np">${opt('editor')}</select><button class="btn" id="nb">Pré-cadastrar</button><small>para já dar o perfil antes do primeiro acesso</small></div>
-    <div class="row"><input type="text" id="flt" placeholder="Filtrar por nome ou usuário" style="min-width:260px"></div>
-    <table><thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th>Último acesso</th><th>Acesso</th></tr></thead><tbody id="tb">
-    ${usuarios.map(u => `<tr data-s="${esc((u.nome + ' ' + u.username).toLowerCase())}"><td><b>${esc(u.nome)}</b><br><small>${esc(u.email || '')}</small></td><td class="mono">${esc(u.username)}</td>
-      <td><select data-u="${esc(u.username)}" data-k="perfil">${opt(u.perfil)}</select></td><td>${dt(u.ultimo_login)}</td>
-      <td><select data-u="${esc(u.username)}" data-k="ativo"><option value="1"${u.ativo ? ' selected' : ''}>Liberado</option><option value="0"${u.ativo ? '' : ' selected'}>Bloqueado</option></select></td></tr>`).join('')}
-    </tbody></table><div id="uMsg"></div></div>`;
-  $('#flt').oninput = e => { const t = e.target.value.toLowerCase(); document.querySelectorAll('#tb tr').forEach(r => r.classList.toggle('hidden', !r.dataset.s.includes(t))); };
-  document.querySelectorAll('#tb select').forEach(s => s.onchange = async () => {
-    const v = s.dataset.k === 'ativo' ? s.value === '1' : s.value;
-    try { await api('PATCH', '/api/admin/usuarios/' + encodeURIComponent(s.dataset.u), { [s.dataset.k]: v }); $('#uMsg').innerHTML = '<div class="msg ok">Salvo. Vale a partir da próxima página que a pessoa abrir.</div>'; }
-    catch (e) { $('#uMsg').innerHTML = `<div class="msg erro">${esc(e.message)}</div>`; render(); }
+    <form class="row" id="novo"><input class="campo" type="text" id="nu" placeholder="usuário da rede (ex.: joao.silva)" aria-label="Usuário da rede" required>
+      <select id="np" aria-label="Perfil">${opt('editor')}</select><button class="btn">Pré-cadastrar</button><small>para já dar o perfil antes do primeiro acesso</small></form>
+    <div class="row"><input class="campo" type="search" id="flt" placeholder="Filtrar por nome ou usuário" aria-label="Filtrar usuários" style="min-width:280px"><small id="qtd">${usuarios.length} usuários</small></div>
+    ${tabela(['Nome', 'Usuário', 'Perfil', 'Último acesso', 'Acesso'], usuarios.map(u => `<tr data-s="${esc((u.nome + ' ' + u.username).toLowerCase())}"><td><b>${esc(u.nome)}</b><br><small>${esc(u.email || '')}</small></td><td class="mono">${esc(u.username)}</td>
+      <td><select data-u="${esc(u.username)}" data-k="perfil" data-antes="${esc(u.perfil)}" aria-label="Perfil de ${esc(u.nome)}">${opt(u.perfil)}</select></td><td>${dt(u.ultimo_login)}</td>
+      <td><select data-u="${esc(u.username)}" data-k="ativo" data-antes="${u.ativo ? 1 : 0}" aria-label="Acesso de ${esc(u.nome)}"><option value="1"${u.ativo ? ' selected' : ''}>Liberado</option><option value="0"${u.ativo ? '' : ' selected'}>Bloqueado</option></select></td></tr>`).join(''), 'Ninguém entrou ainda.')}
+  </div>`;
+  $('#flt').oninput = e => {
+    const t = e.target.value.toLowerCase(); let n = 0;
+    $$('tbody tr[data-s]').forEach(r => { const ok = r.dataset.s.includes(t); r.classList.toggle('hidden', !ok); n += ok; });
+    $('#qtd').textContent = n + ' de ' + usuarios.length + ' usuários';
+  };
+  $$('select[data-u]').forEach(s => s.onchange = async () => {
+    const quem = s.dataset.u;
+    if (s.dataset.k === 'perfil' && s.value === 'admin' && !confirm(`Dar acesso de Administrador para ${quem}?`)) { s.value = s.dataset.antes; return; }
+    if (s.dataset.k === 'ativo' && s.value === '0' && !confirm(`Bloquear o acesso de ${quem} ao Painel Engenharia?`)) { s.value = s.dataset.antes; return; }
+    try {
+      await api('PATCH', '/api/admin/usuarios/' + encodeURIComponent(quem), { [s.dataset.k]: s.dataset.k === 'ativo' ? s.value === '1' : s.value });
+      s.dataset.antes = s.value; toast(`${quem}: salvo. Vale a partir da próxima página que a pessoa abrir.`);
+    } catch (e) { s.value = s.dataset.antes; toast(e.message, true); }
   });
-  $('#nb').onclick = async () => {
-    try { await api('POST', '/api/admin/usuarios', { username: $('#nu').value, perfil: $('#np').value }); render(); }
-    catch (e) { $('#uMsg').innerHTML = `<div class="msg erro">${esc(e.message)}</div>`; }
+  $('#novo').onsubmit = async e => {
+    e.preventDefault();
+    try { await api('POST', '/api/admin/usuarios', { username: $('#nu').value, perfil: $('#np').value }); toast('Usuário pré-cadastrado.'); render(); }
+    catch (x) { toast(x.message, true); }
   };
 };
 
@@ -132,29 +149,27 @@ TELAS.politica = async () => {
   $('#m').innerHTML = `<div class="card"><h2>Quem pode editar cada painel</h2>
     <p class="note">Cada painel guarda seus dados num "banco" próprio. Aqui você escolhe se só o Administrador grava nele ou se o perfil
     Planejamento / Apontamento também grava. Ver os painéis, todos que entram podem. Bancos novos aparecem aqui depois do primeiro uso.</p>
-    <table><thead><tr><th>Painel</th><th>Banco</th><th>Quem grava</th></tr></thead><tbody>
-    ${ps.map(p => `<tr><td><b>${esc(NOMES_BANCO[p.banco] || '—')}</b></td><td class="mono">${esc(p.banco)}</td><td><select data-b="${esc(p.banco)}">
+    ${tabela(['Painel', 'Banco', 'Quem grava'], ps.map(p => `<tr><td><b>${esc(NOMES_BANCO[p.banco] || '—')}</b></td><td class="mono">${esc(p.banco)}</td><td><select data-b="${esc(p.banco)}" data-antes="${esc(p.perfil_minimo)}" aria-label="Quem grava em ${esc(p.banco)}">
       <option value="admin"${p.perfil_minimo === 'admin' ? ' selected' : ''}>Só Administrador</option>
-      <option value="editor"${p.perfil_minimo === 'editor' ? ' selected' : ''}>Administrador e Planejamento / Apontamento</option></select></td></tr>`).join('')}
-    </tbody></table><div id="pMsg"></div></div>`;
-  document.querySelectorAll('[data-b]').forEach(s => s.onchange = async () => {
-    await api('PUT', '/api/admin/politica', { banco: s.dataset.b, perfil_minimo: s.value });
-    $('#pMsg').innerHTML = '<div class="msg ok">Salvo.</div>';
+      <option value="editor"${p.perfil_minimo === 'editor' ? ' selected' : ''}>Administrador e Planejamento / Apontamento</option></select></td></tr>`).join(''), 'Nenhum banco ainda.')}
+  </div>`;
+  $$('[data-b]').forEach(s => s.onchange = async () => {
+    try { await api('PUT', '/api/admin/politica', { banco: s.dataset.b, perfil_minimo: s.value }); s.dataset.antes = s.value; toast('Salvo.'); }
+    catch (e) { s.value = s.dataset.antes; toast(e.message, true); }
   });
 };
 
 /* ---------- atividade ---------- */
+F.fu = ''; F.fb = '';
 TELAS.atividade = async () => {
-  const fu = TELAS._fu || '', fb = TELAS._fb || '';
-  const ls = await api('GET', '/api/admin/atividade?limite=300&usuario=' + encodeURIComponent(fu) + '&banco=' + encodeURIComponent(fb));
+  const ls = await api('GET', '/api/admin/atividade?limite=300&usuario=' + encodeURIComponent(F.fu) + '&banco=' + encodeURIComponent(F.fb));
   $('#m').innerHTML = `<div class="card"><h2>Atividade recente</h2>
     <p class="note">Cada gravação nos painéis fica registrada: quem, quando e o que mudou. Útil para saber quem apontou o quê no PPS.</p>
-    <div class="row"><input type="text" id="fu" placeholder="usuário" value="${esc(fu)}"><input type="text" id="fb" placeholder="banco (ex.: faoliva-pps)" value="${esc(fb)}"><button class="btn2" id="fa">Filtrar</button></div>
-    <table><thead><tr><th>Quando</th><th>Quem</th><th>Painel / chave</th><th>Alterações</th></tr></thead><tbody>
-    ${ls.map(l => `<tr><td style="white-space:nowrap">${dt(l.em)}</td><td class="mono">${esc(l.usuario)}</td><td>${esc(NOMES_BANCO[l.banco] || l.banco)}<br><small class="mono">${esc(l.chave)} · v${l.versao}</small></td>
-      <td><b>${l.qtd_ops}</b> <small class="mono">${esc(l.resumo)}</small></td></tr>`).join('') || '<tr><td colspan="4">Nada registrado.</td></tr>'}
-    </tbody></table></div>`;
-  $('#fa').onclick = () => { TELAS._fu = $('#fu').value.trim(); TELAS._fb = $('#fb').value.trim(); render(); };
+    <form class="row" id="filtro"><input class="campo" type="text" id="fu" placeholder="usuário" aria-label="Filtrar por usuário" value="${esc(F.fu)}"><input class="campo" type="text" id="fb" placeholder="banco (ex.: faoliva-pps)" aria-label="Filtrar por banco" value="${esc(F.fb)}"><button class="btn ghost">Filtrar</button></form>
+    ${tabela(['Quando', 'Quem', 'Painel / chave', 'Alterações'], ls.map(l => `<tr><td style="white-space:nowrap">${dt(l.em)}</td><td class="mono">${esc(l.usuario)}</td><td>${esc(NOMES_BANCO[l.banco] || l.banco)}<br><small class="mono">${esc(l.chave)} · v${l.versao}</small></td>
+      <td><b>${l.qtd_ops}</b> <small class="mono">${esc(l.resumo)}</small></td></tr>`).join(''), 'Nada registrado.')}
+  </div>`;
+  $('#filtro').onsubmit = e => { e.preventDefault(); F.fu = $('#fu').value.trim(); F.fb = $('#fb').value.trim(); render(); };
 };
 
 /* ---------- dados ---------- */
@@ -162,13 +177,12 @@ TELAS.dados = async () => {
   const ks = await api('GET', '/api/admin/kv');
   $('#m').innerHTML = `<div class="card"><h2>Dados salvos no servidor</h2>
     <p class="note">O que cada painel guardou. "Baixar" gera uma cópia em JSON (backup manual). O backup automático é o do banco MariaDB.</p>
-    <table><thead><tr><th>Painel</th><th>Chave</th><th>Versão</th><th>Última alteração</th><th>Tamanho</th><th></th></tr></thead><tbody>
-    ${ks.map(k => `<tr><td>${esc(NOMES_BANCO[k.banco] || k.banco)}</td><td class="mono">${esc(k.chave)}</td><td>${k.versao}</td>
-      <td>${dt(k.atualizado_em)}<br><small>${esc(k.atualizado_por || '')}</small></td><td>${Math.round(k.bytes / 1024)} KB</td>
-      <td><a class="btn2" style="text-decoration:none" href="/api/admin/kv/baixar?banco=${encodeURIComponent(k.banco)}&store=${encodeURIComponent(k.store)}&chave=${encodeURIComponent(k.chave)}">Baixar</a></td></tr>`).join('') || '<tr><td colspan="6">Nada salvo ainda.</td></tr>'}
-    </tbody></table></div>`;
+    ${tabela(['Painel', 'Chave', 'Versão', 'Última alteração', 'Tamanho', ''], ks.map(k => `<tr><td>${esc(NOMES_BANCO[k.banco] || k.banco)}</td><td class="mono">${esc(k.chave)}</td><td>${k.versao}</td>
+      <td>${dt(k.atualizado_em)}<br><small>${esc(k.atualizado_por || '')}</small></td><td>${Math.max(1, Math.round(k.bytes / 1024))} KB</td>
+      <td style="text-align:right"><a class="btn ghost sm" href="/api/admin/kv/baixar?banco=${encodeURIComponent(k.banco)}&store=${encodeURIComponent(k.store)}&chave=${encodeURIComponent(k.chave)}">Baixar</a></td></tr>`).join(''), 'Nada salvo ainda.')}
+  </div>`;
 };
-render();
+irAba(location.hash.slice(1));
 </script>
 </body>
 </html>

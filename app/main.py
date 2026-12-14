@@ -2,10 +2,13 @@
 
 Portal dos painéis da Engenharia com login do AD e dados guardados no servidor.
 """
-import gzip
 import json
 import logging
+import mimetypes
+import re
+import zlib
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -15,10 +18,20 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import auth, bundle, config, congelados, kv, modulos
-from .db import init, kv as kv_t, kv_log, politica, usuarios, versoes, engine
+from .db import init, kv as kv_t, kv_log, politica, usuarios, engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("painel")
+
+# Com a chave padrão qualquer um forja o cookie de sessão (e entra como admin).
+if config.AUTH_MODE != "dev" and config.SECRET_KEY in ("", "troque-esta-chave", "TROCAR"):
+    raise RuntimeError("Defina SECRET_KEY no .env (python3 -c \"import secrets;print(secrets.token_hex(32))\").")
+if config.AUTH_MODE == "dev":
+    log.warning("AUTH_MODE=dev: qualquer senha entra. Nunca use no servidor.")
+
+MAX_CORPO = 64 * 1024 * 1024   # maior gravação aceita (já descompactada)
+# o Windows pode registrar .js como text/plain e, com nosniff, o navegador recusa os scripts
+mimetypes.add_type("text/javascript", ".js")
 
 @asynccontextmanager
 async def _vida(app):
@@ -49,6 +62,7 @@ async def cabecalhos(request: Request, call_next):
         resp.headers["Cache-Control"] = "no-cache"   # sempre confere se mudou (ETag), sem baixar de novo
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "same-origin"
+    resp.headers["X-Frame-Options"] = "SAMEORIGIN"   # ninguém de fora embute o portal/admin (clickjacking)
     return resp
 
 
@@ -106,7 +120,7 @@ def pagina_login(request: Request):
 @app.get("/logout", include_in_schema=False)
 def sair(request: Request, motivo: str = ""):
     request.session.clear()
-    return RedirectResponse("/login" + ("?motivo=" + motivo if motivo else ""))
+    return RedirectResponse("/login" + ("?motivo=" + quote(motivo) if motivo else ""))
 
 
 @app.get("/admin", include_in_schema=False)
@@ -203,11 +217,21 @@ def api_kv_versoes(request: Request, bancos: str = Query("")):
 async def api_kv_gravar(request: Request):
     u = auth.exigir(request)
     corpo = await request.body()
-    if request.headers.get("content-encoding") == "gzip":
-        corpo = gzip.decompress(corpo)
-    d = json.loads(corpo)
+    try:
+        if request.headers.get("content-encoding") == "gzip":
+            z = zlib.decompressobj(wbits=31)   # com teto: um gzip pequeno não pode virar GBs na memória
+            corpo = z.decompress(corpo, MAX_CORPO)
+            if z.unconsumed_tail:
+                raise HTTPException(413, "Gravação grande demais.")
+        if len(corpo) > MAX_CORPO:
+            raise HTTPException(413, "Gravação grande demais.")
+        d = json.loads(corpo)
+    except (zlib.error, ValueError) as e:
+        raise HTTPException(400, "Requisição inválida.") from e
+    if not isinstance(d, dict):
+        raise HTTPException(400, "Requisição inválida.")
     banco, store, chave, ops = d.get("banco"), d.get("store"), d.get("chave"), d.get("ops") or []
-    if not (banco and store and chave is not None) or not isinstance(ops, list):
+    if not (banco and store and chave is not None) or not isinstance(ops, list) or not all(isinstance(o, dict) for o in ops):
         raise HTTPException(400, "Requisição inválida.")
     chave = str(chave)
     if not kv.pode_gravar(u["perfil"], banco):
@@ -360,19 +384,6 @@ def adm_usuario_novo(request: Request, dados: dict = Body(...)):
     return {"ok": True}
 
 
-@app.get("/api/admin/versoes")
-def adm_versoes(request: Request):
-    _admin(request)
-    with engine.connect() as c:
-        rows = c.execute(select(versoes).order_by(desc(versoes.c.id)).limit(30)).mappings().all()
-    out = []
-    for r in rows:
-        d = dict(r)
-        d["resumo"] = json.loads(d["resumo"] or "{}")
-        out.append(d)
-    return out
-
-
 # Publicar versão nova: só pela TI, no servidor (python -m app.publicar <area> arquivo.html)
 
 
@@ -415,16 +426,6 @@ def adm_painel_alterar(key: str, request: Request, dados: dict = Body(...)):
     return {"ok": True}
 
 
-@app.post("/api/admin/versoes/{vid}/ativar")
-def adm_ativar(vid: int, request: Request):
-    _admin(request)
-    try:
-        bundle.ativar_versao(vid)
-    except bundle.ErroPacote as e:
-        raise HTTPException(400, str(e)) from e
-    return {"ok": True}
-
-
 @app.get("/api/admin/politica")
 def adm_politica(request: Request):
     _admin(request)
@@ -453,7 +454,7 @@ def adm_politica_salvar(request: Request, dados: dict = Body(...)):
 def adm_atividade(request: Request, limite: int = 200, usuario: str = "", banco: str = ""):
     _admin(request)
     q = select(kv_log.c.id, kv_log.c.banco, kv_log.c.store, kv_log.c.chave, kv_log.c.versao, kv_log.c.usuario,
-               kv_log.c.em, kv_log.c.qtd_ops, kv_log.c.resumo).order_by(desc(kv_log.c.id)).limit(min(limite, 1000))
+               kv_log.c.em, kv_log.c.qtd_ops, kv_log.c.resumo).order_by(desc(kv_log.c.id)).limit(max(1, min(limite, 1000)))
     if usuario:
         q = q.where(kv_log.c.usuario == usuario)
     if banco:
@@ -478,7 +479,7 @@ def adm_kv_baixar(request: Request, banco: str, store: str, chave: str):
     valor, ver = kv.ler(banco, store, chave)
     if valor is None:
         raise HTTPException(404)
-    nome = f"{banco}_{chave}_v{ver}.json".replace("|", "_").replace(":", "_").replace("/", "_")
+    nome = re.sub(r"[^\w.-]", "_", f"{banco}_{chave}_v{ver}.json", flags=re.A)
     return Response(json.dumps(valor, ensure_ascii=False), media_type="application/json",
                     headers={"Content-Disposition": f'attachment; filename="{nome}"'})
 

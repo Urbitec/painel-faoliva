@@ -19,7 +19,6 @@ de ponto de restauração: o administrador pode voltar o PPS para como estava ao
 Congelamentos feitos antes disso existir são remontados pelo histórico de gravações (kv_log).
 Antes de restaurar, o estado atual é guardado em pps_restauracoes, para poder desfazer.
 """
-import gzip
 import hashlib
 import json
 import logging
@@ -28,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import and_, desc, func, select
 
 from . import kv as kv_mod
+from .kv import _gz, _ungz
 from .db import engine, kv as kv_t, kv_log, pps_congelados as T, pps_restauracoes as R, usuarios
 
 log = logging.getLogger("painel.congelados")
@@ -35,14 +35,6 @@ log = logging.getLogger("painel.congelados")
 BANCO = "faoliva-pps"
 STORE = "base"
 PREFIXO = "base:"
-
-
-def _gz(obj) -> bytes:
-    return gzip.compress(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 6)
-
-
-def _ungz(b: bytes):
-    return json.loads(gzip.decompress(b).decode("utf-8"))
 
 
 def _congeladas(doc) -> dict:

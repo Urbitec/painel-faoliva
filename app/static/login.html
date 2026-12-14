@@ -4,68 +4,89 @@
 <meta charset="UTF-8"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/static/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Entrar | Painel Engenharia | F A Oliva</title>
+<link rel="stylesheet" href="/static/base.css">
 <style>
-:root{--red:#D2003F;--red-d:#A80032;--ink:#262B31;--muted:#5F6670;--line:#E3E6EA;--bg:#F6F7F9}
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
-body{font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;min-height:100vh}
-.top{height:6px;background:var(--red)}
+body{min-height:100vh;display:flex;flex-direction:column;
+  background:radial-gradient(1200px 500px at 50% -10%,#FFFFFF 0%,rgba(255,255,255,0) 70%),var(--bg)}
 main{flex:1;display:flex;align-items:center;justify-content:center;padding:32px 18px}
-.box{width:100%;max-width:400px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:34px 30px 28px;box-shadow:0 12px 36px rgba(38,43,49,.07)}
-.logo{display:block;height:40px;margin:0 auto 22px}
-h1{font-size:15px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;text-align:center}
+.box{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:36px 32px 28px;box-shadow:var(--sh);position:relative;overflow:hidden}
+.box::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:var(--red)}
+.logo{display:block;height:40px;margin:0 auto 20px}
+h1{font-size:15px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;text-align:center}
 h1 b{color:var(--red)}
-.sub{font-size:12.5px;color:var(--muted);text-align:center;margin:4px 0 24px}
-label{display:block;font-size:12px;font-weight:700;margin:0 0 6px;color:#3A4048}
-input{width:100%;font:inherit;font-size:14px;padding:10px 12px;border:1px solid #CDD2D8;border-radius:8px;background:#FAFBFC;color:var(--ink);margin-bottom:16px}
-input:focus{outline:2px solid var(--red);outline-offset:1px;background:#fff;border-color:var(--red)}
-button{width:100%;font:inherit;font-size:14px;font-weight:800;padding:11px;border:0;border-radius:8px;background:var(--red);color:#fff;cursor:pointer;margin-top:4px}
-button:hover{background:var(--red-d)}
-button:disabled{opacity:.6;cursor:wait}
-.msg{font-size:12.5px;line-height:1.5;border-radius:8px;padding:10px 12px;margin-bottom:16px}
-.msg.erro{background:#FCE8EE;color:var(--red-d)}
-.msg.info{background:#EEF1F5;color:#3A4048}
-.hidden{display:none}
-.dica{font-size:11.5px;color:var(--muted);text-align:center;margin-top:18px;line-height:1.5}
-footer{padding:14px 24px;text-align:center;font-size:12px;color:var(--muted)}
+.sub{font-size:13px;color:var(--muted);text-align:center;margin:6px 0 24px}
+label{display:block;font-size:12.5px;font-weight:700;margin:0 0 6px;color:var(--ink-2)}
+.campo{width:100%;font-size:14px;padding:10px 12px;margin-bottom:16px;background:var(--soft)}
+.campo:focus{background:#fff}
+.senha{position:relative}
+.senha .campo{padding-right:74px}
+.olho{position:absolute;right:6px;top:6px;height:30px;border:0;background:none;color:var(--muted);font-size:12px;font-weight:700;padding:0 8px;border-radius:6px}
+.olho:hover{color:var(--red);background:var(--red-t)}
+.caps{font-size:12px;color:var(--warn);margin:-10px 0 14px}
+.btn{width:100%;padding:11px;font-size:14px;margin-top:4px}
+.msg{margin-bottom:16px}
+.dica{font-size:12px;color:var(--muted);text-align:center;margin-top:20px;line-height:1.55}
 </style>
 </head>
 <body>
-<div class="top"></div>
 <main>
-  <form class="box" id="f" autocomplete="on">
+  <form class="box" id="f" autocomplete="on" novalidate>
     <img class="logo" src="/logo.png" alt="F A Oliva">
     <h1>Painel <b>Engenharia</b></h1>
-    <div class="sub">Entre com o usuário e a senha da rede</div>
-    <div class="msg info hidden" id="info"></div>
-    <div class="msg erro hidden" id="erro"></div>
+    <p class="sub">Entre com o usuário e a senha da rede</p>
+    <div class="msg info hidden" id="info" role="status"></div>
+    <div class="msg erro hidden" id="erro" role="alert"></div>
     <label for="u">Usuário</label>
-    <input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="nome.sobrenome" required autofocus>
+    <input class="campo" id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="nome.sobrenome" required autofocus>
     <label for="s">Senha</label>
-    <input id="s" name="password" type="password" autocomplete="current-password" required>
-    <button id="b" type="submit">Entrar</button>
-    <div class="dica">Mesmo usuário e senha do computador.<br>Problemas para entrar? Fale com a TI.</div>
+    <div class="senha">
+      <input class="campo" id="s" name="password" type="password" autocomplete="current-password" required aria-describedby="caps">
+      <button type="button" class="olho" id="olho" aria-controls="s" aria-pressed="false">Mostrar</button>
+    </div>
+    <p class="caps hidden" id="caps">Caps Lock está ligado.</p>
+    <button class="btn" id="b" type="submit">Entrar</button>
+    <p class="dica">Mesmo usuário e senha do computador.<br>Problemas para entrar? Fale com a TI.</p>
   </form>
 </main>
-<footer>© F A Oliva · Engenharia</footer>
+<footer class="rodape">© F A Oliva · Engenharia</footer>
 <script>
+const $ = id => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const motivos = { inatividade: 'Você saiu por ficar um tempo sem usar. Entre de novo.', expirou: 'Sua sessão expirou. Entre de novo.' };
-if (motivos[q.get('motivo')]) { const i = document.getElementById('info'); i.textContent = motivos[q.get('motivo')]; i.classList.remove('hidden'); }
-document.getElementById('f').onsubmit = async e => {
+if (motivos[q.get('motivo')]) { $('info').textContent = motivos[q.get('motivo')]; $('info').classList.remove('hidden'); }
+
+// só volta para página deste mesmo site ("/\\outro.com" e "//outro.com" levariam para fora)
+function destino() {
+  try { const u = new URL(q.get('next') || '/', location.origin); return u.origin === location.origin ? u.pathname + u.search + u.hash : '/'; }
+  catch (e) { return '/'; }
+}
+
+$('olho').onclick = () => {
+  const ver = $('s').type === 'password';
+  $('s').type = ver ? 'text' : 'password';
+  $('olho').textContent = ver ? 'Ocultar' : 'Mostrar';
+  $('olho').setAttribute('aria-pressed', ver);
+  $('s').focus();
+};
+['keydown', 'keyup'].forEach(t => $('s').addEventListener(t, e => {
+  if (e.getModifierState) $('caps').classList.toggle('hidden', !e.getModifierState('CapsLock'));
+}));
+
+$('f').onsubmit = async e => {
   e.preventDefault();
-  const b = document.getElementById('b'), er = document.getElementById('erro');
+  const b = $('b'), er = $('erro');
+  if (!$('u').value.trim()) { $('u').focus(); return; }
+  if (!$('s').value) { $('s').focus(); return; }
   b.disabled = true; b.textContent = 'Entrando…'; er.classList.add('hidden');
   try {
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: document.getElementById('u').value, senha: document.getElementById('s').value }) });
+      body: JSON.stringify({ username: $('u').value, senha: $('s').value }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.detail || 'Não foi possível entrar.');
-    const nx = q.get('next');
-    location.href = nx && nx.startsWith('/') && !nx.startsWith('//') ? nx : '/';
+    location.href = destino();
   } catch (x) {
     er.textContent = x.message; er.classList.remove('hidden');
-    b.disabled = false; b.textContent = 'Entrar'; document.getElementById('s').select();
+    b.disabled = false; b.textContent = 'Entrar'; $('s').select();
   }
 };
 </script>

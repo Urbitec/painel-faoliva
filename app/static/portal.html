@@ -6,86 +6,86 @@
 <title>Painel Engenharia | F A Oliva</title>
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <script src="/api/boot.js"></script>
+<link rel="stylesheet" href="/static/base.css">
 <style>
-:root{--red:#D2003F;--red-d:#A80032;--red-soft:#FCE8EE;--ink:#262B31;--muted:#5F6670;--line:#E3E6EA;--bg:#F6F7F9;
-  --blue:#3B5B8C;--blue-t:#E6ECF5;--green:#6E9F5A;--green-t:#E8F1E3;--amber:#E8A33D;--amber-t:#FBEEDB;--sky:#7FA9D1}
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
-body{font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;min-height:100vh}
-button{font:inherit;cursor:pointer;color:inherit}
-.hidden{display:none!important}
-button:focus-visible,select:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+body{display:flex;flex-direction:column;min-height:100vh}
 
-header{background:#fff;border-bottom:3px solid var(--red);display:flex;align-items:stretch;min-height:64px;flex-shrink:0}
-.logo-box{width:300px;min-width:300px;display:flex;align-items:center;justify-content:center;border-right:1px solid var(--line);padding:10px 24px}
+header{background:#fff;border-bottom:1px solid var(--line);box-shadow:inset 0 -3px 0 var(--red);display:flex;align-items:stretch;min-height:66px;flex-shrink:0}
+.logo-box{width:280px;min-width:280px;display:flex;align-items:center;justify-content:center;border-right:1px solid var(--line);padding:10px 24px}
 .logo-box img{max-height:38px;max-width:100%;display:block}
-.head{flex:1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 24px;min-width:0}
-.head h1{font-size:15px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;white-space:nowrap}
+.head{flex:1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 24px 13px;min-width:0}
+.head h1{font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .head h1 b{color:var(--red)}
 .head .sub{font-size:12px;color:var(--muted);margin-top:2px}
 .head .date{font-size:12px;color:var(--muted);text-align:right}
+.head .date::first-letter{text-transform:uppercase}
 
-main.home{flex:1;width:100%;max-width:1180px;margin:0 auto;padding:34px 24px 40px}
-.intro{margin-bottom:22px}
-.intro h2{font-size:24px;font-weight:800}
-.intro p{color:var(--muted);font-size:13.5px;margin-top:4px;max-width:640px;line-height:1.5}
+main.home{flex:1;width:100%;max-width:1200px;margin:0 auto;padding:36px 24px 44px}
+.intro{margin-bottom:24px}
+.intro .ola{font-size:13px;font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:.06em}
+.intro h2{font-size:26px;font-weight:800;letter-spacing:-.01em;margin-top:2px}
+.intro p{color:var(--muted);font-size:14px;margin-top:6px;max-width:680px;line-height:1.55}
 
 /* áreas */
-.areas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.area{position:relative;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;display:grid;grid-template-columns:88px 1fr;gap:18px;align-items:start;transition:border-color .15s,box-shadow .15s,transform .15s;width:100%;overflow:hidden}
-.area::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c)}
-.area:hover,.area:focus-visible{border-color:var(--c);box-shadow:0 10px 28px rgba(38,43,49,.09);transform:translateY(-2px);outline:none}
-.area .art{width:88px;height:88px;border-radius:18px;background:var(--t);display:flex;align-items:center;justify-content:center}
-.area .art svg{width:66px;height:66px;display:block}
-.area h3{font-size:18px;font-weight:800;margin-top:2px}
+.areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:16px}
+.area{position:relative;display:grid;grid-template-columns:84px 1fr;gap:18px;align-items:start;text-decoration:none;color:inherit;
+  background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 22px 20px;box-shadow:var(--sh);overflow:hidden;
+  transition:border-color .15s,box-shadow .15s,transform .15s}
+.area::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+.area:hover,.area:focus-visible{border-color:var(--c);box-shadow:var(--sh-h);transform:translateY(-2px);outline:none}
+.art{width:84px;height:84px;border-radius:18px;background:var(--t);display:flex;align-items:center;justify-content:center;flex:none}
+.art svg{width:62px;height:62px;display:block}
+.area h3{font-size:18px;font-weight:800;padding-right:84px}
 .area p{font-size:13px;color:var(--muted);line-height:1.5;margin-top:4px}
 .area ul{list-style:none;margin-top:12px;display:flex;flex-direction:column;gap:6px}
 .area li{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:8px}
 .area li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
-.area li.soon{color:#8A9099;font-weight:500}
-.area li.soon::before{background:#CDD2D8}
-.area .count{position:absolute;top:18px;right:20px;font-size:11px;font-weight:700;color:var(--muted)}
+.area li.soon{color:var(--faint);font-weight:500}
+.area li.soon::before{background:var(--line-2)}
+.area .count{position:absolute;top:20px;right:20px;font-size:11px;font-weight:700;color:var(--muted);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.area .ver{display:inline-block;margin-top:14px;font-size:12.5px;font-weight:800;color:var(--c)}
+.area:hover .ver{text-decoration:underline}
 
 /* página da área */
-.back{background:#fff;border:1px solid #CDD2D8;border-radius:6px;padding:6px 12px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:6px;margin-bottom:18px}
-.back:hover{border-color:var(--red);color:var(--red)}
-.ahead{display:flex;gap:16px;align-items:center;margin-bottom:22px}
-.ahead .art{width:64px;height:64px;border-radius:14px;background:var(--t);display:flex;align-items:center;justify-content:center;flex:none}
+.trilha{font-size:12.5px;color:var(--muted);margin-bottom:16px;display:flex;gap:6px;align-items:center}
+.trilha a{color:var(--ink-2);font-weight:700;text-decoration:none}
+.trilha a:hover{color:var(--red);text-decoration:underline}
+.ahead{display:flex;gap:18px;align-items:center;margin-bottom:24px}
+.ahead .art{width:64px;height:64px;border-radius:14px}
 .ahead .art svg{width:44px;height:44px}
-.ahead h2{font-size:24px;font-weight:800}
-.ahead p{color:var(--muted);font-size:13.5px;margin-top:3px;line-height:1.5}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.card{position:relative;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px 22px 20px;display:flex;gap:18px;align-items:flex-start;transition:border-color .15s,box-shadow .15s,transform .15s;width:100%}
-.card:not(.soon):hover,.card:not(.soon):focus-visible{border-color:var(--red);box-shadow:0 8px 24px rgba(38,43,49,.08);transform:translateY(-1px);outline:none}
-.card .ico{width:52px;height:52px;min-width:52px;border-radius:10px;background:var(--t);color:var(--c);display:flex;align-items:center;justify-content:center}
-.card.soon .ico{background:#EEF0F3;color:#8A9099}
+.ahead h2{font-size:26px;font-weight:800;letter-spacing:-.01em}
+.ahead p{color:var(--muted);font-size:14px;margin-top:3px;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:16px}
+.card{display:flex;gap:16px;align-items:flex-start;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:20px;box-shadow:var(--sh);transition:border-color .15s,box-shadow .15s,transform .15s}
+.card:hover,.card:focus-visible{border-color:var(--c);box-shadow:var(--sh-h);transform:translateY(-1px);outline:none}
+.card .ico{width:48px;height:48px;min-width:48px;border-radius:12px;background:var(--t);color:var(--c);display:flex;align-items:center;justify-content:center}
+.card .txt{flex:1;min-width:0}
 .card h3{font-size:16px;font-weight:800;margin-bottom:4px}
 .card p{font-size:13px;color:var(--muted);line-height:1.5}
 .card .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
-.tag{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;background:#F0F2F5;color:#3A4048}
-.tag.ok{background:#E7F4EC;color:#1F7A3E}
-.tag.soon{background:#FFF3DC;color:#8A5A00}
-.card .go{margin-left:auto;align-self:center;color:var(--red);font-weight:800;font-size:13px;white-space:nowrap}
-.card.soon{cursor:default}
-.card.soon .go{color:#9AA0A8}
-.empty{background:#fff;border:2px dashed #CDD2D8;border-radius:12px;padding:40px 24px;text-align:center;color:var(--muted);line-height:1.6}
+.card .go{align-self:center;color:var(--c);font-weight:800;font-size:18px;line-height:1;transition:transform .15s}
+.card:hover .go{transform:translateX(3px)}
+.empty{background:var(--card);border:2px dashed var(--line-2);border-radius:14px;padding:40px 24px;text-align:center;color:var(--muted);line-height:1.6}
 .empty b{color:var(--ink)}
-.note{margin-top:22px;font-size:12px;color:var(--muted);line-height:1.6;background:#fff;border:1px dashed #CDD2D8;border-radius:10px;padding:12px 14px}
+.note{margin-top:24px;font-size:12.5px;color:var(--muted);line-height:1.6;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:flex;gap:10px;align-items:flex-start}
+.note svg{flex:none;margin-top:2px;color:var(--faint)}
 
 /* visualizador */
 .viewer{flex:1;display:flex;flex-direction:column;min-height:0}
-.vbar{height:44px;min-height:44px;background:var(--ink);color:#fff;display:flex;align-items:center;gap:10px;padding:0 14px}
-.vbar button{background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:6px;padding:5px 12px;font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px;white-space:nowrap}
-.vbar button:hover{background:rgba(255,255,255,.1);border-color:#fff}
-.vbar .crumb{font-size:12.5px;color:#C9CED4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vbar{height:46px;min-height:46px;background:var(--ink);color:#fff;display:flex;align-items:center;gap:8px;padding:0 12px}
+.vbar a{color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.25);border-radius:7px;padding:5px 11px;font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.vbar a:hover{background:rgba(255,255,255,.1);border-color:#fff}
+.vbar .crumb{font-size:12.5px;color:#C9CED4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:6px}
 .vbar .crumb b{color:#fff}
 .vbar .sp{flex:1}
-.vbar select{background:#353B43;color:#fff;border:1px solid #4A5160;border-radius:6px;padding:4px 8px;font-size:12px}
+.vbar label{font-size:12px;color:#C9CED4}
+.vbar select{background:#353B43;color:#fff;border:1px solid #4A5160;border-radius:7px;padding:4px 8px;font-size:12.5px;min-height:30px;max-width:260px}
 .frames{flex:1;position:relative;min-height:0}
 .frames iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
-.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;text-align:center;padding:20px}
+.loading{position:absolute;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;color:var(--muted);font-size:13px;text-align:center;padding:20px}
 
-footer{padding:14px 24px;text-align:center;font-size:12px;color:var(--muted);border-top:1px solid var(--line);background:#fff}
+footer.rodape{border-top:1px solid var(--line);background:#fff}
 body.in-panel header, body.in-panel footer{display:none}
 body.in-panel{height:100vh;overflow:hidden}
 
@@ -94,15 +94,13 @@ body.in-panel{height:100vh;overflow:hidden}
   .logo-box{width:100%;min-width:0;border-right:none;border-bottom:1px solid var(--line);height:56px}
   .head{flex-wrap:wrap}
   .head .date{display:none}
-  .area .count{position:static;grid-column:2;margin-top:-6px}
-  .areas,.grid{grid-template-columns:1fr}
-  .area{grid-template-columns:60px 1fr;padding:18px}
-  .area .art{width:60px;height:60px}.area .art svg{width:42px;height:42px}
-  .card{flex-wrap:wrap}
-  .card .go{margin-left:0}
-  .vbar .crumb .lv,.vbar .lbj{display:none}
+  main.home{padding:24px 16px 36px}
+  .area{grid-template-columns:56px 1fr;padding:18px}
+  .area .art{width:56px;height:56px;border-radius:14px}.area .art svg{width:40px;height:40px}
+  .area h3{padding-right:0}
+  .area .count{position:static;grid-column:2;justify-self:start;margin-top:-8px}
+  .vbar .crumb,.vbar label{display:none}
 }
-@media (prefers-reduced-motion:reduce){.area,.card{transition:none}.area:hover,.card:hover{transform:none}}
 </style>
 </head>
 <body>
@@ -120,28 +118,30 @@ body.in-panel{height:100vh;overflow:hidden}
 
 <main class="home" id="home">
   <div class="intro">
+    <div class="ola" id="ola"></div>
     <h2>Escolha uma área</h2>
     <p>Cada área reúne os painéis do setor. Todos abrem aqui dentro; use <b>Voltar</b> na barra superior para retornar sem perder o que você filtrou.</p>
   </div>
-  <div class="areas" id="areas"></div>
-  <div class="note">Os dados de cada painel ficam no servidor e são os mesmos para todos. Para atualizar a base, use a área <b>Base de dados</b> do próprio painel (acesso do administrador).</div>
+  <div class="areas" id="areas"><div class="loading" style="position:static"><div class="spin"></div></div></div>
+  <div class="note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
+    <span>Os dados de cada painel ficam no servidor e são os mesmos para todos. Para atualizar a base, use a área <b>Base de dados</b> do próprio painel (acesso do administrador).</span></div>
 </main>
 
 <main class="home hidden" id="areaPage"></main>
 
 <section class="viewer hidden" id="viewer">
-  <div class="vbar">
-    <button id="vBack" title="Voltar para a área"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span id="vBackLb">Voltar</span></button>
-    <button id="vHome" title="Voltar para as áreas">Início</button>
-    <div class="crumb"><span class="lv">Painel Engenharia / <span id="crumbArea"></span> / </span><b id="crumbName"></b></div>
+  <nav class="vbar" aria-label="Painel aberto">
+    <a id="vBack" href="#inicio" title="Voltar para a área"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span id="vBackLb">Voltar</span></a>
+    <a href="#inicio" title="Voltar para as áreas">Início</a>
+    <div class="crumb"><span id="crumbArea"></span> / <b id="crumbName"></b></div>
     <div class="sp"></div>
-    <label class="crumb lbj" for="jump" style="font-size:12px">Ir para</label>
+    <label for="jump">Ir para</label>
     <select id="jump"></select>
-  </div>
-  <div class="frames" id="frames"><div class="loading" id="loading">Abrindo o painel…</div></div>
+  </nav>
+  <div class="frames" id="frames"><div class="loading" id="loading" role="status"></div></div>
 </section>
 
-<footer>© 2026 F A Oliva · Engenharia · Painel Engenharia</footer>
+<footer class="rodape">© F A Oliva · Engenharia · Painel Engenharia</footer>
 
 
 <script>
@@ -214,14 +214,15 @@ const ICO = {
 };
 
 
-/* ---------- Áreas e painéis: vêm do servidor (cada painel tem versão própria) ---------- */
+/* ---------- Áreas e painéis: vêm do servidor (cada painel tem versão própria) ----------
+   Navegação só pelo endereço (#area-orcamento, #pps, #inicio): os cards são links e route() desenha. */
 let AREAS = [], PANELS = {};
 const areaDe = k => AREAS.find(a => a.paineis.includes(k));
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const frames = {};
-let areaAtual = null;
 $('today').textContent = new Date().toLocaleDateString('pt-BR', { weekday:'long', day:'2-digit', month:'long', year:'numeric' });
+if (window.__PE && window.__PE.nome) $('ola').textContent = 'Olá, ' + window.__PE.nome.split(' ')[0];
 
 async function carregar(){
   const r = await fetch('/api/portal', { credentials:'same-origin' });
@@ -235,15 +236,14 @@ async function carregar(){
 /* ---------- Tela inicial ---------- */
 function telaInicial(){
   $('areas').innerHTML = AREAS.map(a => {
-    const disp = a.paineis.length;
-    const lista = a.paineis.length ? a.paineis.map(k => `<li>${esc(PANELS[k].nome)}</li>`).join('') : '<li class="soon">Painéis em breve</li>';
-    return `<button class="area" data-a="${a.id}" style="--c:${a.c};--t:${a.t}">
+    const n = a.paineis.length;
+    const lista = n ? a.paineis.map(k => `<li>${esc(PANELS[k].nome)}</li>`).join('') : '<li class="soon">Painéis em breve</li>';
+    return `<a class="area" href="#area-${a.id}" style="--c:${a.c};--t:${a.t}">
       <span class="art">${ART[a.id] || ART.desenvolvimento}</span>
-      <span><h3>${esc(a.nome)}</h3><p>${esc(a.desc)}</p><ul>${lista}</ul></span>
-      <span class="count">${disp ? disp + (disp>1?' painéis':' painel') : 'Em breve'}</span></button>`;
+      <span><h3>${esc(a.nome)}</h3><p>${esc(a.desc)}</p><ul>${lista}</ul>${n ? '<span class="ver">Ver painéis →</span>' : ''}</span>
+      <span class="count">${n ? n + (n > 1 ? ' painéis' : ' painel') : 'Em breve'}</span></a>`;
   }).join('');
 }
-$('areas').addEventListener('click', e => { const b = e.target.closest('.area'); if (b) abrirArea(b.dataset.a); });
 
 /* ---------- Página da área ---------- */
 function mostrar(qual){
@@ -252,29 +252,24 @@ function mostrar(qual){
   $('viewer').classList.toggle('hidden', qual !== 'viewer');
   document.body.classList.toggle('in-panel', qual === 'viewer');
 }
-function abrirArea(id, fromHash){
-  const a = AREAS.find(x => x.id === id); if (!a) return;
-  areaAtual = id;
+function abrirArea(id){
+  const a = AREAS.find(x => x.id === id); if (!a) return irHome();
   const cards = a.paineis.map(k => { const p = PANELS[k];
-    return `<button class="card" data-p="${k}" style="--c:${a.c};--t:${a.t}">
-      <span class="ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[p.ico] || ICO.barras}</svg></span>
-      <span><h3>${esc(p.nome)}</h3><p>${esc(p.desc)}</p>
-        <span class="tags"><span class="tag ok">Disponível</span>${(p.tags||[]).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span></span>
-      <span class="go">Abrir</span></button>`; }).join('');
-  $('areaPage').innerHTML = `<button class="back" id="aBack"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Todas as áreas</button>
+    return `<a class="card" href="#${k}" style="--c:${a.c};--t:${a.t}">
+      <span class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[p.ico] || ICO.barras}</svg></span>
+      <span class="txt"><h3>${esc(p.nome)}</h3><p>${esc(p.desc)}</p>
+        ${(p.tags||[]).length ? `<span class="tags">${p.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span>` : ''}</span>
+      <span class="go" aria-hidden="true">→</span></a>`; }).join('');
+  $('areaPage').innerHTML = `<nav class="trilha" aria-label="Você está em"><a href="#inicio">Todas as áreas</a><span aria-hidden="true">/</span><span>${esc(a.nome)}</span></nav>
     <div class="ahead" style="--t:${a.t}"><span class="art">${ART[a.id] || ART.desenvolvimento}</span><div><h2>${esc(a.nome)}</h2><p>${esc(a.desc)}</p></div></div>
     ${a.paineis.length ? `<div class="grid">${cards}</div>` : `<div class="empty"><b>Ainda não há painéis em ${esc(a.nome)}.</b><br>Os indicadores desta área serão incluídos aqui quando estiverem prontos.</div>`}`;
-  $('aBack').onclick = () => irHome();
-  $('areaPage').querySelectorAll('.card').forEach(c => c.onclick = () => abrirPainel(c.dataset.p));
   mostrar('area');
   document.title = a.nome + ' | Painel Engenharia | F A Oliva';
-  if (!fromHash && location.hash !== '#area-' + id) history.pushState(null, '', '#area-' + id);
   window.scrollTo(0, 0);
 }
-function irHome(fromHash){
-  mostrar('home'); areaAtual = null;
+function irHome(){
+  mostrar('home');
   document.title = 'Painel Engenharia | F A Oliva';
-  if (!fromHash && location.hash) history.pushState(null, '', location.pathname + location.search);
 }
 
 /* ---------- Visualizador ---------- */
@@ -282,49 +277,50 @@ function montarJump(){
   $('jump').innerHTML = AREAS.filter(a => a.paineis.length).map(a =>
     `<optgroup label="${esc(a.nome)}">${a.paineis.map(k => `<option value="${k}">${esc(PANELS[k].nome)}</option>`).join('')}</optgroup>`).join('');
 }
-$('jump').onchange = e => abrirPainel(e.target.value);
-$('vBack').onclick = () => { const a = areaDe($('jump').value); if (a) abrirArea(a.id); else irHome(); };
-$('vHome').onclick = () => irHome();
+$('jump').onchange = e => { location.hash = e.target.value; };
 
-async function buscarPainel(key){
-  const r = await fetch('/p/' + encodeURIComponent(key), { credentials:'same-origin' });
-  if (r.status === 401) { location.href = '/login?motivo=expirou'; throw new Error('sessão expirada'); }
-  if (!r.ok) throw new Error('Painel indisponível (' + r.status + ')');
-  return await r.text();
+function carregando(txt, erro){
+  $('loading').classList.remove('hidden');
+  $('loading').innerHTML = erro
+    ? `<span>${esc(txt)}</span><button class="btn ghost sm" id="tentar">Tentar de novo</button>`
+    : `<div class="spin"></div><span>${esc(txt)}</span>`;
+  if (erro) $('tentar').onclick = route;
 }
-async function abrirPainel(key, fromHash){
-  const p = PANELS[key]; if (!p) return;
-  const a = areaDe(key);
+async function abrirPainel(key){
+  const p = PANELS[key], a = areaDe(key);
   mostrar('viewer');
   $('crumbArea').textContent = a.nome; $('crumbName').textContent = p.nome;
-  $('vBackLb').textContent = a.nome; $('jump').value = key;
+  $('vBackLb').textContent = a.nome; $('vBack').href = '#area-' + a.id; $('jump').value = key;
   document.title = p.nome + ' | F A Oliva';
-  if (!fromHash && location.hash !== '#' + key) history.pushState(null, '', '#' + key);
   Object.entries(frames).forEach(([k, f]) => f.classList.toggle('hidden', k !== key));
-  if (!frames[key]){
-    $('loading').textContent = 'Abrindo o painel…'; $('loading').classList.remove('hidden');
-    try {
-      const html = await buscarPainel(key);
-      const f = document.createElement('iframe');
-      f.title = p.nome; f.srcdoc = html;
-      f.onload = () => $('loading').classList.add('hidden');
-      $('frames').appendChild(f); frames[key] = f;
-    } catch(e) {
-      $('loading').textContent = 'Não foi possível abrir o painel. Recarregue a página; se continuar, chame a TI.';
-      console.error(e);
-    }
-  } else $('loading').classList.add('hidden');
+  if (frames[key]) { $('loading').classList.add('hidden'); return; }
+  carregando('Abrindo o painel…');
+  try {
+    const r = await fetch('/p/' + encodeURIComponent(key), { credentials:'same-origin' });
+    if (r.status === 401) { location.href = '/login?motivo=expirou'; return; }
+    if (!r.ok) throw new Error('Painel indisponível (' + r.status + ')');
+    const html = await r.text();
+    if (frames[key]) return;                       // abriu duas vezes enquanto baixava
+    const f = document.createElement('iframe');
+    f.title = p.nome; f.srcdoc = html;
+    f.onload = () => { if (location.hash.slice(1) === key) $('loading').classList.add('hidden'); };
+    f.classList.toggle('hidden', location.hash.slice(1) !== key);
+    $('frames').appendChild(f); frames[key] = f;
+  } catch(e) {
+    console.error(e);
+    carregando('Não foi possível abrir o painel. Se continuar, chame a TI.', true);
+  }
 }
 
-/* ---------- Rotas (#area-orcamento, #comparativo...) ---------- */
+/* ---------- Rotas (#area-orcamento, #pps, #inicio) ---------- */
 function route(){
-  let k = location.hash.slice(1);
+  let k = decodeURIComponent(location.hash.slice(1));
   if (k === 'planejamento') k = 'pps';           // link antigo do portal
-  if (k.startsWith('area-')) abrirArea(k.slice(5), true);
-  else if (PANELS[k]) abrirPainel(k, true);
-  else irHome(true);
+  if (k.startsWith('area-')) abrirArea(k.slice(5));
+  else if (PANELS[k]) abrirPainel(k);
+  else irHome();
 }
-window.addEventListener('popstate', route);
+window.addEventListener('hashchange', route);
 carregar();
 </script>
 <script src="/static/pe-shell.js"></script>

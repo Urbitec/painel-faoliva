@@ -61,7 +61,7 @@ app/
   auth.py        login no AD (ldap3) + sessão com inatividade
   kv.py          dados dos painéis: merge por campo + histórico
   congelados.py  PPS: backup de cada semana congelada + PPS inteiro, restaurar/desfazer (aba ❄ Congelados)
-  bundle.py      publicação do HTML (separa painéis, aplica ajustes, versiona)
+  bundle.py      ajustes no HTML de cada painel (dados no servidor, login do AD, bibliotecas locais)
   db.py          tabelas (criadas sozinhas na 1ª subida)
   areas.py       as áreas do portal (nome, cor, descrição)
   modulos.py     versões por painel: publicar por área, voltar versão, portal, migração
@@ -75,7 +75,7 @@ paineis/
     pe-pos.js    ajustes pós-painel (PPS: recarrega com lançamentos de outros, aba ❄ Congelados)
     pe-shell.js  roda no portal: busca painéis, usuário/sair, inatividade
     portal.html  tela de áreas (montada com /api/portal)
-    login.html, admin.html, vendor/ (xlsx, html2canvas, jspdf locais)
+    login.html, admin.html, base.css (estilo comum), vendor/ (xlsx, html2canvas, jspdf locais)
 deploy/painel-engenharia.service
 ```
 
@@ -102,7 +102,7 @@ venv/bin/pip install -r requirements.txt
 
 # 3) configuração
 cp .env.example .env
-python3 -c "import secrets;print(secrets.token_hex(32))"   # cola em SECRET_KEY
+python3 -c "import secrets;print(secrets.token_hex(32))"   # cola em SECRET_KEY (obrigatório: sem ela o serviço não sobe)
 nano .env      # senha do banco, ADMIN_USERS=seu.usuario, LDAP_*
 
 # 4) primeira versão dos painéis

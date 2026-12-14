@@ -37,7 +37,8 @@ class OpInvalida(ValueError):
 
 def _filho(cont, seg, criar_como=None):
     if isinstance(cont, list):
-        if not isinstance(seg, int) or seg < 0:
+        # o navegador só manda índices dentro da lista; o teto impede um índice gigante de lotar a memória
+        if not isinstance(seg, int) or isinstance(seg, bool) or seg < 0 or seg > len(cont) + 10000:
             raise OpInvalida("índice inválido")
         while len(cont) <= seg:
             cont.append(None)
@@ -57,6 +58,8 @@ def aplicar(doc, ops: list):
         tipo, p = op.get("o"), op.get("p")
         if not isinstance(p, list):
             raise OpInvalida("caminho ausente")
+        if tipo == "a" and not isinstance(op.get("v") or [], list):
+            raise OpInvalida("acréscimo sem lista")
         if not p:
             if tipo == "s":
                 doc = op.get("v")
