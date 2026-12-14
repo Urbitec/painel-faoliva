@@ -182,7 +182,7 @@ table.pl td.cur{outline:2px solid var(--fa-red);outline-offset:-2px}
 table.pl td{cursor:cell} table.pl td.wl{text-align:left;font-size:10.5px}
 #pled{position:absolute;z-index:8}
 #pled input,#pled select{width:100%;height:100%;border:2px solid var(--fa-red);border-radius:0;padding:0 4px;font-size:12px;font-weight:700;text-transform:none;background:#fff}
-@media print{.plwrap{max-height:none;overflow:visible;border:none} table.pl thead th{position:static} table.pl td.fx{position:static} .pltools{display:none}}
+@media print{.plwrap{max-height:none!important;overflow:visible;border:none} table.pl thead th{position:static} table.pl td.fx{position:static} .pltools{display:none}}
 .btn-ok{background:var(--good);color:#fff;border:none;border-radius:6px;padding:7px 12px;font-weight:700;font-size:12px}
 .btn-nc{background:var(--bad);color:#fff;border:none;border-radius:6px;padding:7px 12px;font-weight:700;font-size:12px}
 .btn-ghost.sm{padding:5px 9px;font-size:11.5px}
@@ -217,6 +217,7 @@ table.pl td.prev{box-shadow:inset 0 0 0 999px rgba(232,163,61,.28)}
 .tli{display:grid;grid-template-columns:120px 1fr 120px;gap:10px;align-items:center;border:1px solid var(--line);border-left:4px solid #CDD2D8;border-radius:8px;padding:8px 10px;font-size:12px}
 .tli.ok{border-left-color:var(--good)} .tli.nc{border-left-color:var(--bad)} .tli .d{font-weight:800} .tli .s{text-align:right;font-weight:700;color:var(--muted)} .tli.ok .s{color:var(--good)} .tli.nc .s{color:var(--bad)}
 #printArea{display:none}
+@media print{*,*::before,*::after{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}}
 @media print{ body.printing>*:not(#printArea){display:none!important} body.printing #printArea{display:block}
   .pe{page-break-after:always;font-size:12px} .pe:last-child{page-break-after:auto}
   .peh{display:flex;align-items:center;gap:16px;border-bottom:3px solid #D2003F;padding-bottom:8px;margin-bottom:10px} .peh img{height:34px} .peh .per{margin-left:auto;text-align:right}
@@ -384,7 +385,7 @@ const pac=id=>B().pacotes[id];
 const filhos=id=>{ const o=B().ordem||{}; return B().pacotes.filter(p=>p.pai===id&&!p.ex).sort((a,b)=>(o[a.id]??1e6+a.id)-(o[b.id]??1e6+b.id)); };
 const semanas=()=>Object.keys(B().semanas).sort();
 function wkStats(k){ const W=B().semanas[k]; let ok=0,nc=0,np=0,semMot=0,plan=0,pend=0; if(!W) return {ok,nc,np,ppc:null,semMot,plan,pend};
-  for(const id in W.itens){ const it=W.itens[id]; const o=it.ok||0,n=it.nc||0; ok+=o; nc+=n; np+=it.np||(W.plano&&it.d&&it.d.some(Boolean)&&!W.plano[id]?1:0); if(n&&!it.mot) semMot++; if(it.d&&it.d.some(Boolean)) { plan++; if(!o&&!n&&isLeaf(+id)) pend++; } }
+  for(const id in W.itens){ const it=W.itens[id]; const o=it.ok||0,n=it.nc||0; ok+=o; nc+=n; np+=it.npOff?0:(it.np||(W.plano&&it.d&&it.d.some(Boolean)&&!W.plano[id]?1:0)); if(n&&!it.mot) semMot++; if(it.d&&it.d.some(Boolean)) { plan++; if(!o&&!n&&isLeaf(+id)) pend++; } }
   return {ok,nc,np,ppc:ok+nc?ok/(ok+nc):null,semMot,plan,pend}; }
 const isLeaf=id=>!B().pacotes.some(p=>p.pai===id&&!p.ex);
 // pacotes que não estão na Lixeira (o id é a posição na lista, por isso excluir só marca p.ex)
@@ -432,7 +433,9 @@ function setAll(it,st){ // st: 'ok' | 'nc' | ''
   else { delete it.s; if(st==='ok'){ it.ok=1; delete it.nc; delete it.mot; } else if(st==='nc'){ it.nc=1; delete it.ok; } else { delete it.ok; delete it.nc; delete it.mot; } } }
 function itState(it){ if(!it) return ''; const o=it.ok||0,n=it.nc||0; return n?'nc':o?'ok':''; }
 function repTotal(id){ let n=0; for(const k in B().semanas){ const it=B().semanas[k].itens[id]; if(it&&it.rep) n+=it.rep; } return n; }
-function isNP(k,id){ const W=B().semanas[k]; const it=W.itens[id]; return !!(W.plano&&it&&it.d.some(Boolean)&&!W.plano[id]); }
+function isNP(k,id){ const W=B().semanas[k]; const it=W.itens[id]; return !!(W.plano&&it&&!it.npOff&&it.d.some(Boolean)&&!W.plano[id]); }
+// valor da coluna NP (não planejado): '' quando alguém tirou a marcação (it.npOff)
+function npVal(k,id){ const it=B().semanas[k].itens[id]; if(!it||it.npOff) return ''; return it.np||(isNP(k,id)?1:''); }
 // locais válidos
 function areaCodes(){ return new Set(Object.keys(B().locais.areas||{}).map(x=>x.toUpperCase())); }
 function locValido(v){ const s=String(v||'').toUpperCase().replace(/\s+/g,''); if(!s) return true; const A=areaCodes(); const T=B().locais.torres, N=B().locais.pavs;
@@ -492,7 +495,7 @@ function plGet(r,c){ const p=PL.rows[r], col=PL.cols[c]; if(!p||!col) return '';
   if(col.fixed){ if(col.k==='ativo') return p.ativo?'sim':'não'; if(col.k==='n') return 'N'+p.n; return p[col.k]||''; }
   if(col.f==='d'&&p.n===1){ const v=n1Dia(p,col.wk,col.i); if(v!==null) return v; }
   const it=B().semanas[col.wk].itens[p.id];
-  if(col.f==='np'){ if(it&&it.np) return it.np; return isNP(col.wk,p.id)?1:''; }
+  if(col.f==='np') return npVal(col.wk,p.id);
   if(!it) return ''; if(col.f==='d') return it.d[col.i]||''; if(col.f==='mot') return it.mot||''; if(col.f==='sum') return itState(it); return it[col.f]||''; }
 function plApply(id,col,v){ const p=pac(id);
   if(!col.fixed&&col.f==='d'&&p.n===1&&filhos(p.id).length){ if(!plApply._av){ plApply._av=1; setTimeout(()=>{ plApply._av=0; toast('A linha do serviço (N1) repete as atividades abaixo dela. Lance nas atividades (N2).'); },50); } return; }
@@ -502,6 +505,7 @@ function plApply(id,col,v){ const p=pac(id);
   else if(col.f==='s'){ it.s=it.s||ST0(); it.s[col.i]=v; syncIt(it); if(!it.s.some(Boolean)) delete it.s; }
   else if(col.f==='mot'){ if(v) it.mot=v; else delete it.mot; }
   else if(col.f==='rep'){ if(+v) it.rep=+v; else delete it.rep; }
+  else if(col.f==='np'){ if(+v>0){ delete it.npOff; if(!isNP(col.wk,id)) it.np=+v; } else { delete it.np; it.npOff=1; } }
   else if(col.f==='sall'){ if(v&&typeof v==='object'){ it.s=v.s?v.s.slice():undefined; if(!it.s) delete it.s; if(v.ok) it.ok=v.ok; else delete it.ok; if(v.nc) it.nc=v.nc; else delete it.nc; if(v.mot) it.mot=v.mot; else delete it.mot; } }
   else { delete it.s; const n=parseFloat(String(v).replace(',','.')); if(n>0) it[col.f]=n; else delete it[col.f]; }
   if(itEmpty(it)&&!it.rep) delete W.itens[id]; }
@@ -510,7 +514,7 @@ function snapIt(id,wk){ const it=B().semanas[wk].itens[id]; return it?{s:it.s?it
 function U(u,id,col,v){ const key=col.fixed?col.k:col.wk+'|'+col.f+'|'+(col.i??''); let old;
   const it=col.fixed?null:B().semanas[col.wk].itens[id];
   if(col.fixed){ const p=pac(id); old=col.k==='ativo'?(p.ativo?'sim':'não'):(p[col.k]||''); }
-  else if(col.f==='d') old=it?it.d[col.i]||'':''; else if(col.f==='s') old=it&&it.s?it.s[col.i]||'':''; else if(col.f==='mot') old=it?it.mot||'':''; else if(col.f==='rep') old=it?it.rep||0:0; else if(col.f==='sall') old=snapIt(id,col.wk); else old=it?it[col.f]||'':'';
+  else if(col.f==='d') old=it?it.d[col.i]||'':''; else if(col.f==='s') old=it&&it.s?it.s[col.i]||'':''; else if(col.f==='mot') old=it?it.mot||'':''; else if(col.f==='rep') old=it?it.rep||0:0; else if(col.f==='np') old=npVal(col.wk,id); else if(col.f==='sall') old=snapIt(id,col.wk); else old=it?it[col.f]||'':'';
   if(col.f!=='sall'&&String(old)===String(v??'')) return; u.push([id,key,old]); plApply(id,col,v); }
 function colByKey(key){ if(!key.includes('|')) return {fixed:true,k:key}; const [wk,f,i]=key.split('|'); return {wk,f,i:i===''?undefined:+i}; }
 function plUndo(){ const u=PL.undo.pop(); if(!u){ toast('Nada para desfazer.'); return; } for(let i=u.length-1;i>=0;i--){ const [id,key,old]=u[i]; const col=colByKey(key); if(!B().semanas[col.wk]&&!col.fixed) continue; plApply(id,col,old); } save(); render(); }
@@ -544,7 +548,7 @@ function plCellHTML(r,c){ const v=plGet(r,c); const col=PL.cols[c]; const p=PL.r
     if(col.f==='d'){ const a=AV[r+'|'+c]; if(a){ cls.push(a.t); tit=(tit?tit+'\n':'')+'⚠ '+a.msg; } }
     if(col.f==='ok'){ cls.push('okb'); if(v) cls.push('okc'); tit='Clique para marcar tudo como concluído'; }
     if(col.f==='nc'){ cls.push('ncb'); if(v) cls.push('ncc'); tit='Clique para marcar como não concluído'; }
-    if(col.f==='np'&&v) cls.push('npc');
+    if(col.f==='np'&&v){ cls.push('npc'); tit='Não planejado (incluído depois de congelar). Para tirar: Delete ou botão direito'; }
     if(col.f==='mot'&&it&&it.nc&&!it.mot) cls.push('req');
     if(col.f==='sum'){ txt=v==='ok'?'✓':v==='nc'?'✗':(it&&it.d.some(Boolean)?'•':''); cls.push('sum',v?'sm'+v:''); }
     if(col.last) cls.push('wl'); if(col.first) cls.push('wf'); if(col.f==='d'&&addD(col.wk,col.i)===iso(new Date())) cls.push('hoje'); if(col.f!=='d') cls.push('mc'); }
@@ -603,7 +607,7 @@ function rPlanilha(){
   PL.tds=[]; document.querySelectorAll('#pl tbody tr').forEach((tr,r)=>{ PL.tds[r]=[...tr.children]; });
   plBind(); if(_sc){ const w=$('plw'); w.scrollTop=_sc.t; w.scrollLeft=_sc.l; if($('main')) $('main').scrollTop=_sc.m; PL._noEns=true; plPaint(); PL._noEns=false; } else if(PL.sel) plPaint(); else { const w=$('plw'); const ci=PL.cols.findIndex(c=>c.wk===curWeek()); if(PL.only){ w.scrollLeft=0; } else if(ci>=0){ const th=PL.tds[0]&&PL.tds[0][ci]; if(th) w.scrollLeft=Math.max(0,th.offsetLeft-PL.cols.filter(c=>c.fixed).reduce((a,c)=>a+c.w,0)-60); } else w.scrollLeft=w.scrollWidth; }
 }
-function plBind(){
+function plBind(){ plFit(); if(PL.sel) setTimeout(()=>{ const w=$('plw'); if(w&&(!document.activeElement||document.activeElement===document.body)) w.focus({preventScroll:true}); });
   if($('aMed')) $('aMed').onclick=()=>{ const k=plTargetWeek(); const w=PL.wl.find(x=>x.k===k); PL.med[k]=!(w&&w.med); PL.sel=null; render(); };
   const ks=semanas();
   if($('pDe')){ $('pDe').onchange=e=>{ PL.desde=e.target.value; PL.sel=null; render(); }; $('pAte').onchange=e=>{ PL.ate=e.target.value; PL.sel=null; render(); }; }
@@ -712,7 +716,7 @@ function plRefreshRow(r){ PL.cols.forEach((_,c)=>{ const old=PL.tds[r]&&PL.tds[r
 function plHeads(){ document.querySelectorAll('#pl thead tr:first-child th.wh[data-wk]').forEach(th=>{ const k=th.dataset.wk; const s=wkStats(k); const b=th.querySelector('b'); if(b){ const ok=s.ppc!=null&&s.ppc>=B().meta; b.className=s.ppc==null?'':ok?'pok':'pbad'; b.textContent='PPC '+pc(s.ppc); } const w=th.querySelector('.wst'); if(w) w.textContent=s.ok+'✓ '+s.nc+'✗'; }); renderTop(); }
 function plKey(e){
   if(PL.edit) return; if(!PL.sel) return; const [r0,c0,r1,c1]=PL.sel; const R=PL.rows.length, C=PL.cols.length; let [ar,ac]=PL.anchor||[r0,c0];
-  const mv=(dr,dc)=>{ e.preventDefault(); if(e.shiftKey&&e.key!=='Tab'){ const end=[Math.max(0,Math.min(R-1,(PL._end||[ar,ac])[0]+dr)),Math.max(0,Math.min(C-1,(PL._end||[ar,ac])[1]+dc))]; PL._end=end; PL.sel=norm4(PL.anchor,end); } else { ar=Math.max(0,Math.min(R-1,ar+dr)); ac=Math.max(0,Math.min(C-1,ac+dc)); PL.anchor=[ar,ac]; PL.sel=[ar,ac,ar,ac]; PL._end=null; } plPaint(); };
+  const mv=(dr,dc)=>{ e.preventDefault(); if(e.shiftKey&&e.key!=='Tab'){ const end=[Math.max(0,Math.min(R-1,(PL._end||[ar,ac])[0]+dr)),Math.max(0,Math.min(C-1,(PL._end||[ar,ac])[1]+dc))]; PL._end=end; PL.sel=norm4(PL.anchor,end); PL._noEns=true; plPaint(); PL._noEns=false; const te=PL.tds[end[0]]&&PL.tds[end[0]][end[1]]; if(te) plEnsure(te); return; } else { ar=Math.max(0,Math.min(R-1,ar+dr)); ac=Math.max(0,Math.min(C-1,ac+dc)); PL.anchor=[ar,ac]; PL.sel=[ar,ac,ar,ac]; PL._end=null; } plPaint(); };
   const k=e.key;
   if(k==='ArrowDown') return mv(1,0); if(k==='ArrowUp') return mv(-1,0); if(k==='ArrowRight') return mv(0,1); if(k==='ArrowLeft') return mv(0,-1);
   if(k==='Tab') return mv(0,e.shiftKey?-1:1); if(k==='Enter'||k==='F2'){ e.preventDefault(); return plEdit(); }
@@ -720,7 +724,7 @@ function plKey(e){
   if((e.ctrlKey||e.metaKey)&&(k==='v'||k==='V')){ PL._pasted=false; setTimeout(()=>{ if(!PL._pasted&&PL.clip) plPaste(PL.clip.t); },80); return; }
   if((e.ctrlKey||e.metaKey)&&(k==='c'||k==='x'||k==='C'||k==='X')){ const cut=k==='x'||k==='X'; setTimeout(()=>{ if(!PL._copied){ PL.clip={t:plCopyText(),cut:cut?PL.sel.slice():false}; if(cut) toast('Recortado. Selecione o destino e cole (Ctrl+V).'); } PL._copied=false; },80); return; }
   if(k==='Delete'&&range(c0,c1).every(c=>PL.cols[c].fixed&&(PL.cols[c].k==='nome'||PL.cols[c].k==='resp'))){ e.preventDefault(); return plExcluirDlg(r0,r1); }
-  if(k==='Delete'||k==='Backspace'){ e.preventDefault(); const u=[]; for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){ const col=PL.cols[c]; if(col.fixed&&col.k!=='ini'&&col.k!=='fim') continue; if(col.f==='sum'||col.f==='np') continue; U(u,PL.rows[r].id,col,''); } commitU(u); render(); return; }
+  if(k==='Delete'||k==='Backspace'){ e.preventDefault(); const u=[]; for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){ const col=PL.cols[c]; if(col.fixed&&col.k!=='ini'&&col.k!=='fim') continue; if(col.f==='sum') continue; U(u,PL.rows[r].id,col,''); } commitU(u); render(); return; }
   if(k.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){ const col=PL.cols[ac]; if(col.f==='ok'||col.f==='nc'||col.f==='sum') { if(!/\d/.test(k)) return; } e.preventDefault(); plEdit(k); }
 }
 function plEdit(initial){
@@ -787,15 +791,45 @@ function plSeqDlg(){
   ['sqI','sqR','sqS'].forEach(id=>{ $(id).oninput=prev; $(id).onchange=prev; }); prev();
   $('sqOk').onclick=()=>{ const seq=seqVals(); if(!seq) return; const u=[]; for(let r=sel[0];r<=sel[2];r++) dayCols.forEach((c,k)=>U(u,PL.rows[r].id,PL.cols[c],seq[k].replace(/^(\d+)-(\d+)([A-Z])$/,'$1-$2$3'))); commitU(u); closeModal(); render(); toast('Sequência aplicada.'); };
 }
+function plTemNP(){ if(!PL.sel) return false; const [r0,c0,r1,c1]=PL.sel; for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){ if(PL.cols[c].f==='np'&&plGet(r,c)) return true; } return false; }
 function showCtx(e,r,c){ const col=PL.cols[c]; const m=$('ctx'); const v=plGet(r,c); const loc=col.f==='d'&&v?locs(v)[0]:'';
-  m.innerHTML=`<button data-a="ok">✓ Concluído</button><button data-a="nc">✗ Não concluído</button><button data-a="cl">Limpar apontamento</button><hr>
+  m.innerHTML=`<button data-a="ok">✓ Concluído</button><button data-a="nc">✗ Não concluído</button><button data-a="cl">Limpar apontamento</button>${plTemNP()?'<button data-a="tnp">Tirar "não planejado" (NP)</button>':''}<hr>
    <button data-a="seq">Sequência de pavimentos…</button><button data-a="r1">Reprogramar 1 dia ▶</button><button data-a="rw">Reprogramar 1 semana ▶▶</button><hr>
    ${loc?`<button data-a="tl">Linha do tempo de ${esc(loc)}</button>`:''}<button data-a="cp">Copiar</button><button data-a="del">Apagar</button>${col.fixed&&(col.k==='nome'||col.k==='resp')?'<hr><button data-a="exl">🗑 Excluir linha(s)…</button>':''}`;
   m.style.left=Math.min(e.clientX,innerWidth-230)+'px'; m.style.top=Math.min(e.clientY,innerHeight-300)+'px'; m.classList.remove('hidden');
   m.onclick=ev=>{ const a=ev.target.dataset.a; if(!a) return; hideCtx();
     if(a==='ok') plStatus('ok'); else if(a==='nc') plStatus('nc'); else if(a==='cl') plStatus(''); else if(a==='seq') plSeqDlg(); else if(a==='r1') plMoveCells(0,1); else if(a==='rw') plMoveCells(0,5);
     else if(a==='tl') tlDlg(loc); else if(a==='exl') plExcluirDlg(PL.sel[0],PL.sel[2]); else if(a==='cp'){ PL.clip={t:plCopyText(),cut:false}; try{ navigator.clipboard.writeText(PL.clip.t); }catch(_){} toast('Copiado.'); }
-    else if(a==='del'){ const [r0,c0,r1,c1]=PL.sel; const u=[]; for(let rr=r0;rr<=r1;rr++) for(let cc=c0;cc<=c1;cc++){ const cl=PL.cols[cc]; if(cl.fixed||cl.f==='sum'||cl.f==='np') continue; U(u,PL.rows[rr].id,cl,''); } commitU(u); render(); } }; }
+    else if(a==='del'){ const [r0,c0,r1,c1]=PL.sel; const u=[]; for(let rr=r0;rr<=r1;rr++) for(let cc=c0;cc<=c1;cc++){ const cl=PL.cols[cc]; if(cl.fixed||cl.f==='sum') continue; U(u,PL.rows[rr].id,cl,''); } commitU(u); render(); }
+    else if(a==='tnp'){ const [r0,c0,r1,c1]=PL.sel; const u=[]; for(let rr=r0;rr<=r1;rr++) for(let cc=c0;cc<=c1;cc++){ const cl=PL.cols[cc]; if(cl.f==='np') U(u,PL.rows[rr].id,cl,''); } commitU(u); render(); toast(u.length?'Tirado o "não planejado" de '+u.length+' linha(s). Ctrl+Z desfaz.':'Nada marcado como não planejado na seleção.'); } }; }
+// ===== Rolagem da planilha (TI) =====
+// altura da planilha = espaço livre da tela, para a barra de rolagem de baixo ficar sempre visível
+function plFit(){ const w=$('plw'), m=$('main'); if(!w||!m) return; const top=w.getBoundingClientRect().top+m.scrollTop, bot=m.getBoundingClientRect().bottom;
+  const cs=getComputedStyle(m); const h=Math.floor(bot-top-parseFloat(cs.paddingBottom||0)-2); w.style.maxHeight=Math.max(240,h)+'px'; }
+window.addEventListener('resize',()=>{ if(S.tab==='planilha'&&$('plw')) plFit(); });
+const plLivre=()=>S.tab==='planilha'&&$('plw')&&$('modal').classList.contains('hidden')&&!PL.edit;
+const plDigitando=el=>el&&(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)||el.isContentEditable);
+// setas ← → / ↑ ↓ quando não tem célula selecionada (ou o foco está fora da planilha): rola a planilha
+document.addEventListener('keydown',e=>{ if(!plLivre()||e.ctrlKey||e.metaKey||e.altKey) return; const k=e.key; if(!/^Arrow(Left|Right|Up|Down)$/.test(k)) return;
+  const w=$('plw'), a=document.activeElement; if(plDigitando(a)) return;
+  if(PL.sel){ if(a!==w){ w.focus({preventScroll:true}); plKey(e); } return; }
+  e.preventDefault(); if(k==='ArrowRight') w.scrollLeft+=120; else if(k==='ArrowLeft') w.scrollLeft-=120; else if(k==='ArrowDown') w.scrollTop+=72; else w.scrollTop-=72; });
+// Shift + roda do mouse (ou roda para o lado) em cima da barra de ferramentas também rola a planilha para o lado
+document.addEventListener('wheel',e=>{ if(!plLivre()||e.target.closest('#plw')||e.target.closest('.modal')) return; const dx=e.deltaX||(e.shiftKey?e.deltaY:0); if(!dx) return;
+  $('plw').scrollLeft+=dx; e.preventDefault(); },{passive:false});
+// arrastando a seleção / alça de preencher / mover até a borda: a planilha rola junto (igual Excel)
+const PLAS={x:0,y:0,cx:0,cy:0,raf:0};
+function plAsLoop(){ PLAS.raf=0; const w=$('plw'); if(!w||!PL.drag||(!PLAS.x&&!PLAS.y)) return;
+  w.scrollLeft+=PLAS.x; w.scrollTop+=PLAS.y; if(window._plmm) window._plmm({clientX:PLAS.cx,clientY:PLAS.cy,buttons:1});
+  PLAS.raf=requestAnimationFrame(plAsLoop); }
+document.addEventListener('mousemove',e=>{ const w=$('plw'); if(!PL.drag||!w||S.tab!=='planilha'){ PLAS.x=PLAS.y=0; return; }
+  const r=w.getBoundingClientRect(), fx=PL.cols.filter(c=>c.fixed).reduce((s,c)=>s+c.w,0), hh=56, m=30;
+  const L=r.left+fx, R=r.left+w.clientWidth, T=r.top+hh, Bt=r.top+w.clientHeight; const vel=d=>Math.min(45,Math.round(d/2)+4);
+  PLAS.x = e.clientX>R-m ? vel(e.clientX-(R-m)) : (e.clientX<L+m&&w.scrollLeft>0 ? -vel((L+m)-e.clientX) : 0);
+  PLAS.y = e.clientY>Bt-m ? vel(e.clientY-(Bt-m)) : (e.clientY<T+m&&w.scrollTop>0 ? -vel((T+m)-e.clientY) : 0);
+  PLAS.cx=Math.min(R-3,Math.max(L+3,e.clientX)); PLAS.cy=Math.min(Bt-3,Math.max(T+3,e.clientY));
+  if((PLAS.x||PLAS.y)&&!PLAS.raf) PLAS.raf=requestAnimationFrame(plAsLoop); });
+document.addEventListener('mouseup',()=>{ PLAS.x=PLAS.y=0; });
 function hideCtx(){ const m=$('ctx'); if(m) m.classList.add('hidden'); }
 document.addEventListener('mousedown',e=>{ if(!e.target.closest('#ctx')) hideCtx(); });
 /* ===================== Largura das colunas fixas ===================== */
@@ -850,7 +884,7 @@ function plAddRow(){
 async function plExport(){ try{ await loadXLSX(); }catch(e){ toast('Sem conexão para gerar o Excel.'); return; }
   const wks=PL.wks; const h1=['Status','N','Pacote de trabalho','Responsável'], h2=['','','',''];
   wks.forEach(k=>{ const s=wkStats(k); h1.push(dmy(k)+' a '+dmy(addD(k,4))+' · PPC '+pc(s.ppc),'','','','','','','',''); DIAS.forEach((d,i)=>h2.push(d+' '+dm(addD(k,i)))); h2.push('OK','NC','NP','Motivo'); });
-  const aoa=[[B().obra+' - PPS'],h1,h2]; PL.rows.forEach(p=>{ const row=[p.ativo?'sim':'não','N'+p.n,p.nome,p.resp]; wks.forEach(k=>{ const it=B().semanas[k].itens[p.id]||{d:ST0()}; row.push(...it.d,it.ok||'',it.nc||'',isNP(k,p.id)?1:(it.np||''),it.mot||''); }); aoa.push(row); });
+  const aoa=[[B().obra+' - PPS'],h1,h2]; PL.rows.forEach(p=>{ const row=[p.ativo?'sim':'não','N'+p.n,p.nome,p.resp]; wks.forEach(k=>{ const it=B().semanas[k].itens[p.id]||{d:ST0()}; row.push(...it.d,it.ok||'',it.nc||'',npVal(k,p.id),it.mot||''); }); aoa.push(row); });
   const ws=XLSX.utils.aoa_to_sheet(aoa); ws['!cols']=[{wch:7},{wch:4},{wch:48},{wch:18}].concat(wks.flatMap(()=>[6,6,6,6,6,4,4,4,28].map(w=>({wch:w}))));
   ws['!merges']=wks.map((k,i)=>({s:{r:1,c:4+i*9},e:{r:1,c:4+i*9+8}}));
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'PPS'); XLSX.writeFile(wb,'PPS_'+B().obra.replace(/\s+/g,'_')+'_'+(wks[0]||'')+'.xlsx'); }
@@ -1004,7 +1038,7 @@ function rInd(){
   const pacA=Object.entries(pacNC).sort((a,b)=>b[1]-a[1]).slice(0,10);
   const restAb=(B().restricoes||[]).filter(r=>r.st!=='ok');
   const repC={}; selK.forEach(k=>{ const W=B().semanas[k]; for(const id in W.itens){ const it=W.itens[id]; if(it.rep) repC[id]=(repC[id]||0)+it.rep; } }); const repA=Object.entries(repC).sort((a,b)=>b[1]-a[1]).slice(0,10); const repT=Object.values(repC).reduce((a,b)=>a+b,0);
-  const frz=semanas().filter(k=>B().semanas[k].plano).slice(-12).reverse().map(k=>{ const W=B().semanas[k]; let np=0,alt=0; for(const id in W.itens){ const it=W.itens[id]; if(it.d.some(Boolean)&&!W.plano[id]) np++; const pl=W.plano[id]; if(pl) it.d.forEach((v,i)=>{ if((pl[i]||'')!==v) alt++; }); } for(const id in W.plano){ if(!W.itens[id]) alt+=W.plano[id].filter(Boolean).length; } return {k,plano:Object.keys(W.plano).length,np,alt,ppc:wkStats(k).ppc}; });
+  const frz=semanas().filter(k=>B().semanas[k].plano).slice(-12).reverse().map(k=>{ const W=B().semanas[k]; let np=0,alt=0; for(const id in W.itens){ const it=W.itens[id]; if(it.d.some(Boolean)&&!W.plano[id]&&!it.npOff) np++; const pl=W.plano[id]; if(pl) it.d.forEach((v,i)=>{ if((pl[i]||'')!==v) alt++; }); } for(const id in W.plano){ if(!W.itens[id]) alt+=W.plano[id].filter(Boolean).length; } return {k,plano:Object.keys(W.plano).length,np,alt,ppc:wkStats(k).ppc}; });
   $('page').innerHTML=`<div class="tools"><b>Período:</b><div class="seg" id="sN">${[[4,'4 semanas'],[12,'12 semanas'],[26,'26 semanas'],[0,'Tudo']].map(([n,l])=>'<button data-n="'+n+'" class="'+(S.indN===n?'on':'')+'">'+l+'</button>').join('')}</div><span class="note" style="margin:0">${sel.length} semanas com apontamento${sel.length?' · '+dmy(sel[0].k)+' a '+dmy(addD(sel[sel.length-1].k,4)):''}</span></div>
   <div class="grid g5">
     <div class="kpi ${last&&last.ppc>=meta?'green':'red'}"><div class="t">PPC da última semana</div><div class="v">${pc(last&&last.ppc)}</div><div class="s">${last?dmy(last.k)+' · '+last.ok+' ✓ / '+last.nc+' ✗':''}</div></div>
