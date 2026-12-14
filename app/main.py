@@ -86,24 +86,27 @@ def _servir_painel(request: Request, key: str) -> Response | None:
 
 @app.get("/", include_in_schema=False)
 def inicio(request: Request):
-    if not auth.usuario_atual(request):
+    u = auth.usuario_atual(request)
+    if not u:
         return RedirectResponse("/login")
-    if not any(a["paineis"] for a in modulos.portal()):
+    if not any(a["paineis"] for a in modulos.portal(ver_ocultos=u["perfil"] == "admin")):
         return _html_estatico("sem_versao.html")
     return _html_estatico("portal.html")
 
 
 @app.get("/api/portal")
 def api_portal(request: Request):
-    auth.exigir(request, renovar=False)
-    return modulos.portal()
+    u = auth.exigir(request, renovar=False)
+    return modulos.portal(ver_ocultos=u["perfil"] == "admin")
 
 
 @app.get("/p/{key}", include_in_schema=False)
 def painel(key: str, request: Request):
-    auth.exigir(request)
+    u = auth.exigir(request)
     if not key.replace("_", "").replace("-", "").isalnum():
         raise HTTPException(404)
+    if u["perfil"] != "admin" and modulos.oculto(key):   # nem pelo link direto
+        raise HTTPException(404, "Painel não encontrado.")
     r = _servir_painel(request, key)
     if r is None:
         raise HTTPException(404, "Painel não encontrado.")
@@ -418,11 +421,15 @@ def adm_exportar(area: str, request: Request):
 
 @app.patch("/api/admin/paineis/{key}")
 def adm_painel_alterar(key: str, request: Request, dados: dict = Body(...)):
-    _admin(request)
+    u = _admin(request)
     if "mantido_ti" in dados:
         modulos.definir_ti(key, dados["mantido_ti"])
     if "oculto" in dados:
-        modulos.ocultar(key, dados["oculto"])
+        try:
+            modulos.ocultar(key, bool(dados["oculto"]), u["username"])
+        except modulos.ErroPublicar as e:
+            raise HTTPException(404, str(e)) from e
+        log.info("painel %s: %s por %s", key, "ocultado" if dados["oculto"] else "visível de novo", u["username"])
     return {"ok": True}
 
 

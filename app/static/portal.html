@@ -42,6 +42,8 @@ main.home{flex:1;width:100%;max-width:1200px;margin:0 auto;padding:36px 24px 44p
 .area li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
 .area li.soon{color:var(--faint);font-weight:500}
 .area li.soon::before{background:var(--line-2)}
+.area li .oc,.card .oc{font-size:10.5px;font-weight:700;color:var(--warn);background:var(--warn-t);border-radius:999px;padding:1px 7px}
+.card.oculto{border-style:dashed}
 .area .count{position:absolute;top:20px;right:20px;font-size:11px;font-weight:700;color:var(--muted);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
 .area .ver{display:inline-block;margin-top:14px;font-size:12.5px;font-weight:800;color:var(--c)}
 .area:hover .ver{text-decoration:underline}
@@ -237,7 +239,7 @@ async function carregar(){
 function telaInicial(){
   $('areas').innerHTML = AREAS.map(a => {
     const n = a.paineis.length;
-    const lista = n ? a.paineis.map(k => `<li>${esc(PANELS[k].nome)}</li>`).join('') : '<li class="soon">Painéis em breve</li>';
+    const lista = n ? a.paineis.map(k => `<li>${esc(PANELS[k].nome)}${PANELS[k].oculto ? ' <span class="oc">oculto</span>' : ''}</li>`).join('') : '<li class="soon">Painéis em breve</li>';
     return `<a class="area" href="#area-${a.id}" style="--c:${a.c};--t:${a.t}">
       <span class="art">${ART[a.id] || ART.desenvolvimento}</span>
       <span><h3>${esc(a.nome)}</h3><p>${esc(a.desc)}</p><ul>${lista}</ul>${n ? '<span class="ver">Ver painéis →</span>' : ''}</span>
@@ -255,9 +257,9 @@ function mostrar(qual){
 function abrirArea(id){
   const a = AREAS.find(x => x.id === id); if (!a) return irHome();
   const cards = a.paineis.map(k => { const p = PANELS[k];
-    return `<a class="card" href="#${k}" style="--c:${a.c};--t:${a.t}">
+    return `<a class="card${p.oculto ? ' oculto' : ''}" href="#${k}" style="--c:${a.c};--t:${a.t}">
       <span class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[p.ico] || ICO.barras}</svg></span>
-      <span class="txt"><h3>${esc(p.nome)}</h3><p>${esc(p.desc)}</p>
+      <span class="txt"><h3>${esc(p.nome)}</h3>${p.oculto ? '<p><span class="oc">Oculto · só administradores veem</span></p>' : ''}<p>${esc(p.desc)}</p>
         ${(p.tags||[]).length ? `<span class="tags">${p.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span>` : ''}</span>
       <span class="go" aria-hidden="true">→</span></a>`; }).join('');
   $('areaPage').innerHTML = `<nav class="trilha" aria-label="Você está em"><a href="#inicio">Todas as áreas</a><span aria-hidden="true">/</span><span>${esc(a.nome)}</span></nav>
@@ -275,7 +277,7 @@ function irHome(){
 /* ---------- Visualizador ---------- */
 function montarJump(){
   $('jump').innerHTML = AREAS.filter(a => a.paineis.length).map(a =>
-    `<optgroup label="${esc(a.nome)}">${a.paineis.map(k => `<option value="${k}">${esc(PANELS[k].nome)}</option>`).join('')}</optgroup>`).join('');
+    `<optgroup label="${esc(a.nome)}">${a.paineis.map(k => `<option value="${k}">${esc(PANELS[k].nome)}${PANELS[k].oculto ? ' (oculto)' : ''}</option>`).join('')}</optgroup>`).join('');
 }
 $('jump').onchange = e => { location.hash = e.target.value; };
 

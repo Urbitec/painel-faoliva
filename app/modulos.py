@@ -268,9 +268,18 @@ def definir_ti(key: str, valor: bool):
         c.execute(P.update().where(P.c.key == key).values(mantido_ti=bool(valor)))
 
 
-def ocultar(key: str, valor: bool):
+def ocultar(key: str, valor: bool, usuario: str):
+    """Oculto: some do portal e só administradores abrem (ex.: enquanto a área atualiza os dados)."""
     with engine.begin() as c:
-        c.execute(P.update().where(P.c.key == key).values(oculto=bool(valor)))
+        if not _painel(c, key):
+            raise ErroPublicar("Painel não encontrado.")
+        c.execute(P.update().where(P.c.key == key).values(
+            oculto=bool(valor), oculto_por=usuario if valor else None, oculto_em=datetime.now() if valor else None))
+
+
+def oculto(key: str) -> bool:
+    with engine.connect() as c:
+        return bool(c.execute(select(P.c.oculto).where(P.c.key == key)).scalar())
 
 
 # ------------------------------------------------------------------ servir
@@ -294,14 +303,18 @@ def ler(key: str):
     return _cache[ch], f'"{key}-{r.versao_id}"'
 
 
-def portal() -> list:
+def portal(ver_ocultos: bool = False) -> list:
+    """Painéis do portal. Ocultos só entram para administrador (ver_ocultos), marcados como oculto."""
+    q = select(P).where(P.c.versao_id.isnot(None)).order_by(P.c.ordem, P.c.key)
+    if not ver_ocultos:
+        q = q.where(P.c.oculto.is_(False))
     with engine.connect() as c:
-        rows = c.execute(select(P).where(P.c.versao_id.isnot(None), P.c.oculto.is_(False))
-                         .order_by(P.c.ordem, P.c.key)).mappings().all()
+        rows = c.execute(q).mappings().all()
     por_area = {}
     for r in rows:
         por_area.setdefault(r["area"], []).append({"key": r["key"], "nome": r["nome"], "ico": r["ico"],
-                                                  "desc": r["descricao"] or "", "tags": json.loads(r["tags"] or "[]")})
+                                                  "desc": r["descricao"] or "", "tags": json.loads(r["tags"] or "[]"),
+                                                  "oculto": bool(r["oculto"])})
     return [{**a, "paineis": por_area.get(a["id"], [])} for a in AREAS_CFG.AREAS]
 
 
@@ -323,6 +336,7 @@ def admin() -> list:
                 continue
             hist = por_painel.get(p["key"], [])[:30]
             lista.append({"key": p["key"], "nome": p["nome"], "mantido_ti": bool(p["mantido_ti"]), "oculto": bool(p["oculto"]),
+                          "oculto_por": p["oculto_por"], "oculto_em": p["oculto_em"],
                           "versao_id": p["versao_id"], "versoes": hist})
         saida.append({"id": a["id"], "nome": a["nome"], "c": a["c"], "paineis": lista})
     return saida

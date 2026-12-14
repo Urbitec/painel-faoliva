@@ -84,13 +84,15 @@ const ORIGEM = { migracao: 'versão única antiga', publicar: '' };
 F.hist = {};
 TELAS.versoes = async () => {
   const areas = await api('GET', '/api/admin/paineis');
-  $('#m').innerHTML = `<p class="note">A TI publica pelo servidor (<span class="mono">python -m app.publicar &lt;área&gt; arquivo.html</span>). Aqui dá para ver o histórico de cada painel e voltar uma versão.</p>` +
+  $('#m').innerHTML = `<p class="note">A TI publica pelo servidor (<span class="mono">python -m app.publicar &lt;área&gt; arquivo.html</span>). Aqui dá para ver o histórico de cada painel e voltar uma versão.
+    <b>Ocultar</b> tira o painel do portal enquanto a área atualiza os dados: só administradores continuam vendo e abrindo.</p>` +
   areas.map(a => `<div class="card" style="border-left:4px solid ${a.c}"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">${esc(a.nome)}</h2>
     ${a.paineis.length ? `<a class="btn ghost sm" href="/api/admin/exportar/${a.id}" title="Arquivo no formato da Engenharia, com os painéis desta área na versão que está no ar">⬇ Baixar arquivo da área</a>` : ''}</div>
     ${a.paineis.length ? tabela(['Painel', 'No ar', ''], a.paineis.map(p => { const at = p.versoes.find(v => v.id === p.versao_id), ab = F.hist[p.key];
-      return `<tr><td><b>${esc(p.nome)}</b>${p.oculto ? ' <span class="tag">oculto</span>' : ''}<br><small class="mono">${esc(p.key)}</small></td>
+      return `<tr><td><b>${esc(p.nome)}</b>${p.oculto ? ` <span class="tag warn" title="Ocultado${p.oculto_por ? ' por ' + esc(p.oculto_por) : ''}${p.oculto_em ? ' em ' + dt(p.oculto_em) : ''}">oculto · só admin vê</span>` : ''}<br><small class="mono">${esc(p.key)}</small></td>
         <td>${at ? `<b>v${at.numero}</b> · ${dt(at.publicado_em)}<br><small>${esc(at.publicado_por || '')} · ${esc(at.arquivo || '')}</small>` : '—'}</td>
-        <td style="text-align:right"><button class="btn ghost sm" data-h="${esc(p.key)}" aria-expanded="${!!ab}">${ab ? 'Fechar histórico' : 'Histórico (' + p.versoes.length + ')'}</button></td></tr>
+        <td style="text-align:right;white-space:nowrap"><button class="btn ghost sm" data-oc="${esc(p.key)}" data-v="${p.oculto ? 0 : 1}" data-n="${esc(p.nome)}">${p.oculto ? '👁 Mostrar para todos' : 'Ocultar'}</button>
+          <button class="btn ghost sm" data-h="${esc(p.key)}" aria-expanded="${!!ab}">${ab ? 'Fechar histórico' : 'Histórico (' + p.versoes.length + ')'}</button></td></tr>
       ${ab ? `<tr><td colspan="3" class="sub">${tabela(['Versão', 'Publicado', 'Arquivo', ''], p.versoes.map(v => `<tr><td><b>v${v.numero}</b>${v.id === p.versao_id ? ' <span class="tag ok">no ar</span>' : ''}${ORIGEM[v.origem] ? ' <span class="tag">' + ORIGEM[v.origem] + '</span>' : ''}
           ${(v.avisos || []).map(x => '<br><span class="tag warn" style="white-space:normal">' + esc(x) + '</span>').join('')}</td>
           <td>${dt(v.publicado_em)}<br><small>${esc(v.publicado_por || '')}</small></td><td><small>${esc(v.arquivo || '')}</small></td>
@@ -98,6 +100,15 @@ TELAS.versoes = async () => {
     : '<p class="note" style="margin:0">Nenhum painel nesta área ainda. Ele aparece no portal quando a TI publicar o primeiro arquivo da área.</p>'}
   </div>`).join('');
   $$('[data-h]').forEach(b => b.onclick = () => { F.hist[b.dataset.h] = !F.hist[b.dataset.h]; render(); });
+  $$('[data-oc]').forEach(b => b.onclick = async () => {
+    const ocultar = b.dataset.v === '1';
+    if (!confirm(ocultar ? `Ocultar "${b.dataset.n}"? Ele some do portal e só administradores conseguem abrir.`
+                         : `Mostrar "${b.dataset.n}" para todos de novo?`)) return;
+    b.disabled = true;
+    try { await api('PATCH', '/api/admin/paineis/' + encodeURIComponent(b.dataset.oc), { oculto: ocultar });
+      toast(ocultar ? 'Painel oculto. Quem estiver com ele aberto deixa de ver ao recarregar.' : 'Painel visível para todos.'); render(); }
+    catch (e) { b.disabled = false; toast(e.message, true); }
+  });
   $$('[data-at]').forEach(b => b.onclick = async () => {
     if (!confirm('Colocar a versão v' + b.dataset.n + ' de "' + b.dataset.k + '" no ar para todos? Os outros painéis não mudam.')) return;
     try { await api('POST', `/api/admin/paineis/${encodeURIComponent(b.dataset.k)}/versoes/${b.dataset.at}/ativar`); toast('Versão v' + b.dataset.n + ' no ar.'); render(); }

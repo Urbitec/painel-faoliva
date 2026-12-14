@@ -53,6 +53,14 @@ que alguém abre a aba (o autor vem do histórico em Admin → Atividade, quando
 Em **Admin → Quem pode editar** dá para liberar outros painéis para o perfil
 Planejamento / Apontamento.
 
+### Ocultar um painel
+
+Em **Admin → Versões**, o botão **Ocultar** tira o painel do portal enquanto a área atualiza
+os dados. Painel oculto: some da tela inicial, da área e do "Ir para" para quem não é
+Administrador, e o endereço direto (`/p/<painel>`) responde "não encontrado". Administradores
+continuam vendo e abrindo, com a etiqueta **oculto**. **Mostrar para todos** libera de novo.
+Fica registrado quem ocultou e quando (passe o mouse na etiqueta).
+
 ## Estrutura
 
 ```

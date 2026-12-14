@@ -82,7 +82,9 @@ paineis = Table(
     Column("tags", Text),                                 # JSON
     Column("ordem", Integer, default=99),
     Column("mantido_ti", Boolean, nullable=False, default=False),   # arquivo da Engenharia não troca sem confirmar
-    Column("oculto", Boolean, nullable=False, default=False),       # tirado do portal sem apagar
+    Column("oculto", Boolean, nullable=False, default=False),       # só administradores veem/abrem
+    Column("oculto_por", String(100)),                    # quem ocultou (vazio quando visível)
+    Column("oculto_em", DateTime),
     Column("versao_id", Integer),                         # painel_versoes.id no ar
     Column("atualizado_em", DateTime, default=datetime.now),
     mysql_engine="InnoDB",
@@ -149,6 +151,12 @@ def _colunas_novas():
         tipo = "LONGBLOB" if engine.dialect.name in ("mysql", "mariadb") else "BLOB"
         with engine.begin() as c:
             c.execute(text(f"ALTER TABLE pps_congelados ADD COLUMN completo {tipo} NULL"))
+    cols = {c["name"] for c in inspect(engine).get_columns("paineis")}
+    with engine.begin() as c:
+        if "oculto_por" not in cols:
+            c.execute(text("ALTER TABLE paineis ADD COLUMN oculto_por VARCHAR(100) NULL"))
+        if "oculto_em" not in cols:
+            c.execute(text("ALTER TABLE paineis ADD COLUMN oculto_em DATETIME NULL"))
 
 
 def init():

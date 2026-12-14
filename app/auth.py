@@ -14,7 +14,8 @@ log = logging.getLogger("painel.auth")
 ORDEM = {"leitor": 0, "editor": 1, "admin": 2}
 
 # Tentativas de login erradas por usuário: freia quem chuta senha e evita travar a conta no AD.
-# shortcut: fica na memória de cada worker (2 no serviço), então o limite real é até 2x; se crescer, guardar no banco.
+# Fica na memória do processo: o serviço roda com 1 worker. Se aumentar os workers, o limite multiplica —
+# aí o contador precisa ir para o banco.
 TENTATIVAS_MAX, JANELA_S = 5, 15 * 60
 _falhas: dict[str, list[float]] = {}
 
