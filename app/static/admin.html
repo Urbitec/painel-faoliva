@@ -209,7 +209,7 @@ TELAS.alertas = async () => {
 /* ---------- política ---------- */
 const NOMES_BANCO = { 'faoliva-pps': 'Planejamento Semanal (PPS)', 'faoliva-painel': 'Comparativo de Custos', 'faoliva-custo': 'Custos Obras',
   'faoliva_planejamento': 'Painel de Planejamento', 'faoliva_controle_suprimentos': 'Plano de Suprimentos',
-  'faoliva_suprimentos': 'Plano de Suprimentos (indicador antigo)' };
+  'faoliva_suprimentos': 'Plano de Suprimentos (indicador antigo)', 'faoliva-ti': 'Custos de T.I.' };
 TELAS.politica = async () => {
   const ps = await api('GET', '/api/admin/politica');
   $('#m').innerHTML = `<div class="card"><h2>Quem pode editar cada painel</h2>

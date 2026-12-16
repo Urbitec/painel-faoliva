@@ -1,0 +1,9 @@
+[Unit]
+Description=Painel F A Oliva - base de Custos de T.I. de hora em hora
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

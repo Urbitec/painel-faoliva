@@ -1,0 +1,10 @@
+[Unit]
+Description=Painel F A Oliva - importa a base de Custos de T.I.
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=master
+WorkingDirectory=/opt/painel-faoliva
+ExecStart=/opt/painel-faoliva/venv/bin/python -m app.ti

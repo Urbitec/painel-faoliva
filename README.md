@@ -75,9 +75,11 @@ app/
   modulos.py     versões por painel: publicar por área, voltar versão, portal, migração
   publicar.py    publicar o arquivo de uma área:  python -m app.publicar <area> arquivo.html
   publicar_painel.py  atalho para painel avulso (ex.: pps) a partir de paineis/
+  ti.py          importa a base do painel Custos de T.I. (planilha do n8n/MEGA)
   exportar.py    gera o arquivo de uma área para a Engenharia alterar
 paineis/
   pps.html       PPS mantido pela TI (publicar com app.publicar_painel)
+  ti.html        Custos de T.I., também mantido pela TI
   static/
     pe-shim.js   roda dentro de cada painel: IndexedDB -> servidor, login admin -> AD
     pe-pos.js    ajustes pós-painel (PPS: recarrega com lançamentos de outros, aba ❄ Congelados)
@@ -204,6 +206,24 @@ journalctl -u painel-alertas -n 50                          # log das execuçõe
 ```
 
 Tela **Admin → Alertas por e-mail**: próximos 15 dias, quem está sem e-mail, enviados e "Rodar agora".
+
+### Custos de T.I.
+
+O n8n puxa as notas do MEGA para uma planilha Google. De hora em hora (`deploy/painel-ti.timer`) o servidor
+lê essa planilha (`TI_PLANILHA_URL` no `.env`, formato CSV) e grava só o que mudou; o painel lê do servidor.
+Se a planilha vier com menos de 90% das linhas que a base já tem, nada é alterado (o n8n pode estar no meio da escrita).
+
+A receita bruta (em IGP) é digitada pelo administrador na aba **T.I. × Receita**. O índice só considera
+meses com receita informada.
+
+```bash
+venv/bin/python -m app.ti                                             # importa agora (--forcar aceita planilha que encolheu)
+venv/bin/python -m app.publicar ti paineis/ti.html --painel ti        # publica o painel
+sudo cp deploy/painel-ti.service deploy/painel-ti.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now painel-ti.timer
+journalctl -u painel-ti -n 20                                         # log das importações
+venv/bin/python -m tests.test_ti                                      # teste da importação
+```
 
 ### Atualizar o código (este sistema)
 

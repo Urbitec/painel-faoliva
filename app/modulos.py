@@ -115,6 +115,11 @@ def _titulo(html: str) -> str | None:
     return re.split(r"\s*\|\s*", m.group(1).strip())[0] or None
 
 
+def _descricao(html: str) -> str:
+    m = re.search(r'<meta name="description" content="([^"]*)"', html, re.I)
+    return m.group(1) if m else ""
+
+
 def _preparar(html: str) -> tuple[str, dict]:
     if "/static/pe-shim.js" in html:           # já preparado (ex.: PPS mantido pela TI)
         return html, {"ja_preparado": True}
@@ -202,7 +207,7 @@ def publicar(area: str, conteudo: bytes, arquivo: str, usuario: str, painel: str
                 painel = da_area[0]
             if painel in reg and reg[painel]["area"] != area:
                 raise ErroPublicar(f"O painel '{painel}' é da área {AREAS_CFG.nome(reg[painel]['area'])}, não de {AREAS_CFG.nome(area)}.")
-            meta = {"nome": _titulo(texto) or painel, "ico": "barras", "desc": "", "tags": []}
+            meta = {"nome": _titulo(texto) or painel, "ico": "barras", "desc": _descricao(texto), "tags": []}
             entradas.append((painel, meta, texto))
     if not entradas:
         raise ErroPublicar(f"Nenhum painel de {AREAS_CFG.nome(area)} neste arquivo."
