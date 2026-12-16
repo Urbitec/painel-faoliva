@@ -55,7 +55,7 @@ ALERTAS_REDIRECIONAR = os.getenv("ALERTAS_REDIRECIONAR", "").strip()  # teste: t
 ALERTAS_COPIA = os.getenv("ALERTAS_COPIA", "").strip()                # cópia (CC) de todos os alertas; vazio = sem cópia
 ALERTAS_SEM_EMAIL_PARA = os.getenv("ALERTAS_SEM_EMAIL_PARA", "").strip()   # quem recebe os itens sem responsável/e-mail; vazio = ninguém
 ALERTAS_IGNORAR_OBRAS = _lista("ALERTAS_IGNORAR_OBRAS") or ["concluida"]  # status de obra que não gera alerta
-ALERTAS_LINK = os.getenv("ALERTAS_LINK", "").strip()                  # link do painel no e-mail (ex.: https://engenharia.faoliva.com.br/#suprimentos)
+ALERTAS_LINK = os.getenv("ALERTAS_LINK", "").strip()                  # link do painel no e-mail (ex.: https://painelfaoliva.faoliva.com.br/#suprimentos)
 
 PERFIS = {
     "admin": "Administrador",

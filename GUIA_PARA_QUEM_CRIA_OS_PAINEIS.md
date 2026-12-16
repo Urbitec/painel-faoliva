@@ -1,4 +1,4 @@
-# Painel Engenharia — guia para quem cria os painéis
+# Painel F A Oliva — guia para quem cria os painéis
 
 O site da Engenharia agora roda no servidor da F A Oliva, com login pelo usuário
 da rede. **Vocês podem continuar trabalhando exatamente como hoje**: montar os

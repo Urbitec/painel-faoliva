@@ -1,5 +1,5 @@
 [Unit]
-Description=Painel Engenharia - alertas do Plano de Suprimentos todo dia às 7h
+Description=Painel F A Oliva - alertas do Plano de Suprimentos todo dia às 7h
 
 [Timer]
 OnCalendar=*-*-* 07:00:00

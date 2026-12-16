@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Painel Engenharia | F A Oliva</title>
+<title>Painel F A Oliva</title>
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <script src="/api/boot.js"></script>
 <link rel="stylesheet" href="/static/base.css">
@@ -111,7 +111,7 @@ body.in-panel{height:100vh;overflow:hidden}
   <div class="logo-box"><img src="/logo.png" alt="F A Oliva"></div>
   <div class="head">
     <div>
-      <h1>Painel <b>Engenharia</b></h1>
+      <h1>Painel <b>F A Oliva</b></h1>
       <div class="sub">Orçamento, custos, planejamento, suprimentos e desenvolvimento das obras</div>
     </div>
     <div class="date" id="today"></div>
@@ -143,7 +143,7 @@ body.in-panel{height:100vh;overflow:hidden}
   <div class="frames" id="frames"><div class="loading" id="loading" role="status"></div></div>
 </section>
 
-<footer class="rodape">© F A Oliva · Engenharia · Painel Engenharia</footer>
+<footer class="rodape">© Painel F A Oliva</footer>
 
 
 <script>
@@ -275,12 +275,12 @@ function abrirArea(id){
     <div class="ahead" style="--t:${a.t}"><span class="art">${ART[a.id] || ART.desenvolvimento}</span><div><h2>${esc(a.nome)}</h2><p>${esc(a.desc)}</p></div></div>
     ${a.paineis.length ? `<div class="grid">${cards}</div>` : `<div class="empty"><b>Ainda não há painéis em ${esc(a.nome)}.</b><br>Os indicadores desta área serão incluídos aqui quando estiverem prontos.</div>`}`;
   mostrar('area');
-  document.title = a.nome + ' | Painel Engenharia | F A Oliva';
+  document.title = a.nome + ' | Painel F A Oliva';
   window.scrollTo(0, 0);
 }
 function irHome(){
   mostrar('home');
-  document.title = 'Painel Engenharia | F A Oliva';
+  document.title = 'Painel F A Oliva';
 }
 
 /* ---------- Visualizador ---------- */

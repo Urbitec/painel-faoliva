@@ -74,7 +74,7 @@ def _ldap_autenticar(username: str, senha: str) -> dict:
         return any(g.lower().startswith(f"cn={cn},") for g in grupos)
 
     if config.LDAP_GRUPO_ACESSO and not no_grupo(config.LDAP_GRUPO_ACESSO):
-        raise ErroLogin("Seu usuário não tem acesso ao Painel Engenharia. Fale com a TI.")
+        raise ErroLogin("Seu usuário não tem acesso ao Painel F A Oliva. Fale com a TI.")
     return {
         "nome": str(e.displayName.value or username),
         "email": str(e.mail.value or ""),
@@ -112,7 +112,7 @@ def autenticar(username: str, senha: str) -> dict:
             perfil = perfil_ini
         else:
             if not u["ativo"]:
-                raise ErroLogin("Seu acesso ao Painel Engenharia foi bloqueado. Fale com a TI.")
+                raise ErroLogin("Seu acesso ao Painel F A Oliva foi bloqueado. Fale com a TI.")
             perfil = u["perfil"]
             if perfil_ini == "admin" and perfil != "admin":
                 perfil = "admin"

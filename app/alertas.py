@@ -216,7 +216,7 @@ def montar(a: dict, hoje: date) -> dict:
 {f'<p style="margin:0 0 12px;color:#A80032">{e(aviso_sem)}</p>' if aviso_sem else ''}{corpo}
 <p style="margin:14px 0 0"><b>{REMETENTE}.</b></p>
 <table style="margin-top:16px;border-top:1px solid #E3E6EA;padding-top:10px;font-size:13px;border-collapse:collapse">{tab}</table>{link}
-<p style="margin:18px 0 0;font-size:11px;color:#8A9099">E-mail automático do Painel Engenharia · F A Oliva.</p>
+<p style="margin:18px 0 0;font-size:11px;color:#8A9099">E-mail automático do Painel F A Oliva.</p>
 </div></div>"""
     return {"para": para, "cc": cc, "assunto": assunto, "texto": texto, "html": html, "nome": REMETENTE}
 

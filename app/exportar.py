@@ -129,7 +129,7 @@ def exportar(area: str) -> tuple[str, bytes]:
 
     nome = unicodedata.normalize("NFKD", AREAS_CFG.nome(area)).encode("ascii", "ignore").decode()
     nome = re.sub(r"[^A-Za-z0-9]+", "_", nome).strip("_")
-    return f"Painel_Engenharia_{nome}_{date.today().isoformat()}.html", t.encode("utf-8")
+    return f"Painel_FA_Oliva_{nome}_{date.today().isoformat()}.html", t.encode("utf-8")
 
 
 def main():

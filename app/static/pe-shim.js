@@ -1,4 +1,4 @@
-/* pe-shim.js — Painel Engenharia F A Oliva
+/* pe-shim.js — Painel F A Oliva
  *
  * Os painéis foram feitos para guardar os dados no IndexedDB do navegador.
  * Este arquivo troca esse IndexedDB por um que guarda no SERVIDOR, sem precisar
@@ -314,7 +314,7 @@
         form.setAttribute('data-pe', '1');
         var aviso = document.createElement('div');
         aviso.style.cssText = 'padding:12px 14px;border-radius:8px;background:#FFF3DC;color:#8A5A00;font:600 13px "Segoe UI",Roboto,Arial,sans-serif;line-height:1.5';
-        aviso.textContent = 'Esta área é só para administradores do Painel Engenharia (perfil Administrador no portal). Se precisar de acesso, fale com a TI.';
+        aviso.textContent = 'Esta área é só para administradores do Painel F A Oliva (perfil Administrador no portal). Se precisar de acesso, fale com a TI.';
         form.style.display = 'none'; form.parentNode.insertBefore(aviso, form);
       }
     }

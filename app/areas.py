@@ -1,4 +1,4 @@
-"""Áreas do Painel Engenharia (cards da tela inicial).
+"""Áreas do Painel F A Oliva (cards da tela inicial).
 
 Quem decide as áreas é a TI: para criar/renomear uma área, edite aqui e reinicie o serviço.
 Os painéis de cada área vêm dos arquivos publicados (python -m app.publicar <area> arquivo.html).

@@ -1,10 +1,10 @@
 [Unit]
-Description=Painel Engenharia - alertas por e-mail do Plano de Suprimentos
+Description=Painel F A Oliva - alertas por e-mail do Plano de Suprimentos
 After=network-online.target mariadb.service
 Wants=network-online.target
 
 [Service]
 Type=oneshot
 User=master
-WorkingDirectory=/opt/painel-engenharia
-ExecStart=/opt/painel-engenharia/venv/bin/python -m app.alertas
+WorkingDirectory=/opt/painel-faoliva
+ExecStart=/opt/painel-faoliva/venv/bin/python -m app.alertas

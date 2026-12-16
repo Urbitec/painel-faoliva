@@ -1,4 +1,4 @@
-# Painel Engenharia — F A Oliva
+# Painel F A Oliva
 
 Portal dos painéis da Engenharia (Orçamento/Custo, Planejamento, Suprimentos…) com
 login do AD e os dados guardados no servidor.
@@ -84,7 +84,7 @@ paineis/
     pe-shell.js  roda no portal: busca painéis, usuário/sair, inatividade
     portal.html  tela de áreas (montada com /api/portal)
     login.html, admin.html, base.css (estilo comum), vendor/ (xlsx, html2canvas, jspdf locais)
-deploy/painel-engenharia.service
+deploy/painel-faoliva.service
 ```
 
 ## Instalação no FAO1APP01
@@ -102,8 +102,8 @@ FLUSH PRIVILEGES;
 SQL
 
 # 2) código
-sudo mkdir -p /opt/painel-engenharia && sudo chown master:master /opt/painel-engenharia
-cd /opt/painel-engenharia
+sudo mkdir -p /opt/painel-faoliva && sudo chown master:master /opt/painel-faoliva
+cd /opt/painel-faoliva
 #    (copiar o conteúdo deste pacote para cá, ou git clone do repositório)
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
@@ -117,11 +117,11 @@ nano .env      # senha do banco, ADMIN_USERS=seu.usuario, LDAP_*
 for a in orcamento planejamento suprimentos desenvolvimento; do venv/bin/python -m app.publicar $a ~/Desktop/Painel_Engenharia_FA_Oliva_20.html; done
 
 # 5) serviço
-sudo cp deploy/painel-engenharia.service /etc/systemd/system/
+sudo cp deploy/painel-faoliva.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now painel-engenharia
-sudo systemctl status painel-engenharia
-journalctl -u painel-engenharia -f      # logs
+sudo systemctl enable --now painel-faoliva
+sudo systemctl status painel-faoliva
+journalctl -u painel-faoliva -f      # logs
 ```
 
 ### Teste antes do domínio
@@ -131,7 +131,7 @@ Depois de colocar no Nginx Proxy Manager, volte para `COOKIE_SEGURO=1` e reinici
 
 ### Nginx Proxy Manager
 
-- Domínio sugerido: `engenharia.faoliva.com.br` (cadastrar no DNS) →
+- Domínio sugerido: `painelfaoliva.faoliva.com.br` (cadastrar no DNS) →
   `http://IP-DO-FAO1APP01:8030`, com Let's Encrypt e *Force SSL*.
 - O HTML publicado tem ~5 MB. Se o upload em Admin der erro 413, em **Advanced** coloque
   `client_max_body_size 50m;`
@@ -144,7 +144,7 @@ Cada **área** tem os seus painéis, e cada **painel** tem versões próprias. A
 arquivo de uma área para a TI, e só a TI publica, no servidor:
 
 ```bash
-cd /opt/painel-engenharia
+cd /opt/painel-faoliva
 venv/bin/python -m app.publicar planejamento "/caminho/arquivo.html"            # só Planejamento muda
 venv/bin/python -m app.publicar planejamento "/caminho/arquivo.html" --simular  # mostra o que mudaria
 ```
@@ -208,10 +208,10 @@ Tela **Admin → Alertas por e-mail**: próximos 15 dias, quem está sem e-mail,
 ### Atualizar o código (este sistema)
 
 ```bash
-cd /opt/painel-engenharia && cp -r app app_old_$(date +%F)   # backup
+cd /opt/painel-faoliva && cp -r app app_old_$(date +%F)   # backup
 # copiar os arquivos novos / git pull
 venv/bin/pip install -r requirements.txt
-sudo systemctl restart painel-engenharia
+sudo systemctl restart painel-faoliva
 ```
 
 ### Backup
@@ -220,7 +220,7 @@ Os dados ficam todos no MariaDB (`painel_engenharia`) e as versões em `data/`:
 
 ```bash
 mysqldump -u painel_app -p painel_engenharia | gzip > /backup/painel_engenharia_$(date +%F).sql.gz
-tar czf /backup/painel_engenharia_data_$(date +%F).tgz -C /opt/painel-engenharia data
+tar czf /backup/painel_engenharia_data_$(date +%F).tgz -C /opt/painel-faoliva data
 ```
 
 ## Teste local (sem AD)

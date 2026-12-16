@@ -1,8 +1,8 @@
 /**
- * Painel Engenharia — envio dos alertas do Plano de Suprimentos.
+ * Painel F A Oliva — envio dos alertas do Plano de Suprimentos.
  *
  * Como publicar (uma vez):
- *  1. script.google.com → Novo projeto → nome "Painel Engenharia - Alertas" → cole este código.
+ *  1. script.google.com → Novo projeto → nome "Painel F A Oliva - Alertas" → cole este código.
  *  2. Configurações do projeto (engrenagem) → Propriedades do script → adicionar:
  *       TOKEN = (o mesmo valor de ALERTAS_TOKEN do .env do servidor)
  *  3. Implantar → Nova implantação → tipo "App da Web":

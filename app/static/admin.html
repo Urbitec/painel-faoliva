@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/static/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Admin | Painel Engenharia | F A Oliva</title>
+<title>Admin | Painel F A Oliva</title>
 <link rel="stylesheet" href="/static/base.css">
 <style>
 body{font-size:13px}
@@ -32,7 +32,7 @@ td.sub table{background:#fff;border:1px solid var(--line);border-radius:8px}
 </head>
 <body>
 <header>
-  <div class="brand"><img src="/logo.png" alt="F A Oliva"><span class="sep"></span><h1>Painel <b>Engenharia</b></h1><span class="tag">Admin</span></div>
+  <div class="brand"><img src="/logo.png" alt="F A Oliva"><span class="sep"></span><h1>Painel <b>F A Oliva</b></h1><span class="tag">Admin</span></div>
   <span class="sp"></span>
   <a class="btn ghost sm" href="/">← Voltar aos painéis</a><a class="btn ghost sm" href="/logout">Sair</a>
 </header>
@@ -140,7 +140,7 @@ TELAS.usuarios = async () => {
   $$('select[data-u]').forEach(s => s.onchange = async () => {
     const quem = s.dataset.u;
     if (s.dataset.k === 'perfil' && s.value === 'admin' && !confirm(`Dar acesso de Administrador para ${quem}?`)) { s.value = s.dataset.antes; return; }
-    if (s.dataset.k === 'ativo' && s.value === '0' && !confirm(`Bloquear o acesso de ${quem} ao Painel Engenharia?`)) { s.value = s.dataset.antes; return; }
+    if (s.dataset.k === 'ativo' && s.value === '0' && !confirm(`Bloquear o acesso de ${quem} ao Painel F A Oliva?`)) { s.value = s.dataset.antes; return; }
     try {
       await api('PATCH', '/api/admin/usuarios/' + encodeURIComponent(quem), { [s.dataset.k]: s.dataset.k === 'ativo' ? s.value === '1' : s.value });
       s.dataset.antes = s.value; toast(`${quem}: salvo. Vale a partir da próxima página que a pessoa abrir.`);

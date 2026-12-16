@@ -1,4 +1,4 @@
-"""Painel Engenharia — F A Oliva.
+"""Painel F A Oliva.
 
 Portal dos painéis da Engenharia com login do AD e dados guardados no servidor.
 """
@@ -46,7 +46,7 @@ async def _vida(app):
     yield
 
 
-app = FastAPI(title="Painel Engenharia", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_vida)
+app = FastAPI(title="Painel F A Oliva", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_vida)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY, session_cookie="pe_sessao",
                    max_age=config.SESSAO_MAX_HORAS * 3600, same_site="lax", https_only=config.COOKIE_SEGURO)
