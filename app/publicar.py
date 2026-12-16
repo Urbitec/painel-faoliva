@@ -2,7 +2,7 @@
 
     venv/bin/python -m app.publicar <area> "<arquivo.html>" [opções]
 
-Áreas: orcamento, planejamento, suprimentos, desenvolvimento
+Áreas: orcamento, planejamento, suprimentos, maoobra, desenvolvimento, ti
 
 O arquivo pode ser:
   - o portal da Engenharia (completo ou só com a área): pega só os painéis da área;

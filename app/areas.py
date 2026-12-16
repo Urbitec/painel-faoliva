@@ -15,6 +15,8 @@ AREAS = [
      "desc": "Planejamento do efetivo das obras (planejado × replanejado no curto, médio e longo prazo) e indicadores do diário de obras."},
     {"id": "desenvolvimento", "nome": "Desenvolvimento", "c": "#D2003F", "t": "#FCE8EE",
      "desc": "Estudos e indicadores de novos empreendimentos."},
+    {"id": "ti", "nome": "T.I.", "c": "#6C5BA7", "t": "#EDEAF6",
+     "desc": "Indicadores e acompanhamento da Tecnologia da Informação."},
 ]
 
 IDS = [a["id"] for a in AREAS]

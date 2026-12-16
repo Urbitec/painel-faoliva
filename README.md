@@ -149,7 +149,7 @@ venv/bin/python -m app.publicar planejamento "/caminho/arquivo.html"            
 venv/bin/python -m app.publicar planejamento "/caminho/arquivo.html" --simular  # mostra o que mudaria
 ```
 
-Áreas: `orcamento`, `planejamento`, `suprimentos`, `maoobra`, `desenvolvimento` (definidas em `app/areas.py`).
+Áreas: `orcamento`, `planejamento`, `suprimentos`, `maoobra`, `desenvolvimento`, `ti` (definidas em `app/areas.py`).
 
 - O arquivo pode ser o portal da Engenharia (completo ou só com a área) ou um painel avulso
   (`--painel KEY`). Painel de outra área que vier junto é **ignorado**.
