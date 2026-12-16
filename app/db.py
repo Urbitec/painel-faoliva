@@ -141,6 +141,38 @@ pps_restauracoes = Table(
     mysql_engine="InnoDB",
 )
 
+# Alertas por e-mail do Plano de Suprimentos: um registro por aviso (item, tipo, data, e-mail). Evita repetir.
+alertas = Table(
+    "alertas_suprimentos", meta,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("chave", String(40), nullable=False, unique=True),      # sha1(item|tipo|data_ref|email|modo)
+    Column("item_id", String(100), nullable=False, index=True),
+    Column("tipo", String(10), nullable=False),                    # ini5 | ini0 | cmp5 | cmp0 | obra10
+    Column("data_ref", String(10), nullable=False),                # data do evento (início, compra ou neces. obra)
+    Column("data_aviso", String(10), nullable=False),              # dia em que o aviso deveria sair
+    Column("obra", String(20)),
+    Column("insumo", String(300)),
+    Column("pessoa", String(200)),
+    Column("email", String(300), nullable=False, default=""),     # para quem saiu ("" = sem e-mail cadastrado)
+    Column("modo", String(10), nullable=False, default="real"),    # real | teste (redirecionado)
+    Column("status", String(12), nullable=False),                  # enviando | enviado | erro | sem_email
+    Column("erro", String(500)),
+    Column("criado_em", DateTime, default=datetime.now, index=True),
+    Column("enviado_em", DateTime),
+    mysql_engine="InnoDB",
+)
+
+# Cada execução da rotina de alertas (para recuperar dias em que o servidor ficou desligado)
+alertas_execucoes = Table(
+    "alertas_execucoes", meta,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("dia", String(10), nullable=False, index=True),
+    Column("em", DateTime, default=datetime.now),
+    Column("quem", String(100)),
+    Column("resumo", String(500)),
+    mysql_engine="InnoDB",
+)
+
 engine = create_engine(config.DATABASE_URL, pool_pre_ping=True, pool_recycle=3600, future=True)
 
 

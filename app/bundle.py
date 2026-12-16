@@ -61,7 +61,8 @@ def preparar_painel(html: str) -> tuple[str, dict]:
     n += n2
     # arquivo que saiu do servidor (app.exportar) e voltou: mesmo login pelo AD
     html = html.replace("(window.__PE!==undefined?!!(window.__PE&&window.__PE.admin()):true)", "(window.__PE&&window.__PE.admin())")
-    info["login_admin_trocado"] = n or int("(window.__PE&&window.__PE.admin())" in html)   # arquivo que já passou pelo servidor
+    info["login_admin_trocado"] = n or int("(window.__PE&&window.__PE.admin())" in html   # arquivo que já passou pelo servidor
+                                           or "window.__PE !== undefined" in html)        # painel que já usa o perfil do AD
     html = RX_ADMIN_PASS.sub("ADMIN_PASS=''", html)
     html, n = RX_CDN.subn(_vendor_url, html)
     info["bibliotecas_locais"] = n

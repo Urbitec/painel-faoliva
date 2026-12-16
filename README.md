@@ -149,7 +149,7 @@ venv/bin/python -m app.publicar planejamento "/caminho/arquivo.html"            
 venv/bin/python -m app.publicar planejamento "/caminho/arquivo.html" --simular  # mostra o que mudaria
 ```
 
-Áreas: `orcamento`, `planejamento`, `suprimentos`, `desenvolvimento` (definidas em `app/areas.py`).
+Áreas: `orcamento`, `planejamento`, `suprimentos`, `maoobra`, `desenvolvimento` (definidas em `app/areas.py`).
 
 - O arquivo pode ser o portal da Engenharia (completo ou só com a área) ou um painel avulso
   (`--painel KEY`). Painel de outra área que vier junto é **ignorado**.
@@ -159,6 +159,9 @@ venv/bin/python -m app.publicar planejamento "/caminho/arquivo.html" --simular  
   `venv/bin/python -m app.publicar_painel pps paineis/pps.html`. Se a Engenharia mandar um arquivo
   de Planejamento com o PPS antigo dentro, publique com `--painel plan` para trocar só o outro painel.
 - Para voltar a versão de **um** painel: **Admin → Versões** → Histórico → Colocar no ar.
+- **Tirar um painel do ar** (ex.: a Engenharia juntou dois painéis num só):
+  `venv/bin/python -m app.retirar_painel controle`. Dados e histórico ficam; para voltar,
+  Admin → Versões → Histórico → Colocar no ar.
 - **Mandar uma área para a Engenharia alterar** (ex.: Planejamento para o Vinicius):
   `venv/bin/python -m app.exportar planejamento "$(xdg-user-dir DESKTOP)"` ou **Admin → Versões →
   Baixar arquivo da área**. Sai no formato de portal deles, só com os painéis da área, na versão no
@@ -170,6 +173,37 @@ Na primeira subida desta versão, a versão geral que estava no ar vira a v1 de 
 
 O portal (tela "Escolha uma área") é montado pelo servidor (`app/static/portal.html`) a partir
 dos painéis publicados.
+
+### Alertas por e-mail do Plano de Suprimentos
+
+Todo dia às 7h (`deploy/painel-alertas.timer`) o servidor lê a base do Plano de Suprimentos e avisa
+os responsáveis (e-mail cadastrado no painel em Base de dados → Responsáveis e e-mails):
+
+| Aviso | Quando | Para de sair quando |
+|---|---|---|
+| Início do processo | 5 dias antes e no dia | tem Início real ou Compra real |
+| Necessidade de compra | 5 dias antes e no dia | tem Compra real |
+| Necessidade obra | 10 dias antes | tem Compra real |
+
+Datas calculadas como no painel: Neces. compra = Neces. obra − Lead time; Início processo =
+Neces. compra − Solicitação + compra. Item fora do quadro e obra concluída não geram aviso.
+Cada aviso sai uma vez só (tabela `alertas_suprimentos`). Se o servidor ficou desligado, a rotina
+recupera até 7 dias, mas só avisa evento que ainda não passou.
+
+O e-mail sai por um Apps Script (`deploy/alertas-apps-script.gs`, instruções no próprio arquivo).
+Configuração no `.env` (`ALERTAS_*`, ver `.env.example`). Com `ALERTAS_REDIRECIONAR` preenchido
+tudo vai para esse e-mail (modo teste).
+
+```bash
+venv/bin/python -m app.alertas --simular                    # o que sairia hoje, sem enviar
+venv/bin/python -m app.alertas --simular --dia 2027-01-04   # o que sairia num dia
+venv/bin/python -m app.alertas                              # roda de verdade (o timer faz isso)
+sudo cp deploy/painel-alertas.service deploy/painel-alertas.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now painel-alertas.timer
+journalctl -u painel-alertas -n 50                          # log das execuções
+```
+
+Tela **Admin → Alertas por e-mail**: próximos 15 dias, quem está sem e-mail, enviados e "Rodar agora".
 
 ### Atualizar o código (este sistema)
 

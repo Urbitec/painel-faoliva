@@ -39,6 +39,7 @@ td.sub table{background:#fff;border:1px solid var(--line);border-radius:8px}
 <nav id="nav" role="tablist" aria-label="Seções do admin">
   <button role="tab" data-t="versoes">Versões</button>
   <button role="tab" data-t="usuarios">Usuários</button>
+  <button role="tab" data-t="alertas">Alertas por e-mail</button>
   <button role="tab" data-t="politica">Quem pode editar</button>
   <button role="tab" data-t="atividade">Atividade</button>
   <button role="tab" data-t="dados">Dados salvos</button>
@@ -90,7 +91,7 @@ TELAS.versoes = async () => {
     ${a.paineis.length ? `<a class="btn ghost sm" href="/api/admin/exportar/${a.id}" title="Arquivo no formato da Engenharia, com os painéis desta área na versão que está no ar">⬇ Baixar arquivo da área</a>` : ''}</div>
     ${a.paineis.length ? tabela(['Painel', 'No ar', ''], a.paineis.map(p => { const at = p.versoes.find(v => v.id === p.versao_id), ab = F.hist[p.key];
       return `<tr><td><b>${esc(p.nome)}</b>${p.oculto ? ` <span class="tag warn" title="Ocultado${p.oculto_por ? ' por ' + esc(p.oculto_por) : ''}${p.oculto_em ? ' em ' + dt(p.oculto_em) : ''}">oculto · só admin vê</span>` : ''}<br><small class="mono">${esc(p.key)}</small></td>
-        <td>${at ? `<b>v${at.numero}</b> · ${dt(at.publicado_em)}<br><small>${esc(at.publicado_por || '')} · ${esc(at.arquivo || '')}</small>` : '—'}</td>
+        <td>${at ? `<b>v${at.numero}</b> · ${dt(at.publicado_em)}<br><small>${esc(at.publicado_por || '')} · ${esc(at.arquivo || '')}</small>` : '<span class="tag">fora do ar</span>'}</td>
         <td style="text-align:right;white-space:nowrap"><button class="btn ghost sm" data-oc="${esc(p.key)}" data-v="${p.oculto ? 0 : 1}" data-n="${esc(p.nome)}">${p.oculto ? '👁 Mostrar para todos' : 'Ocultar'}</button>
           <button class="btn ghost sm" data-h="${esc(p.key)}" aria-expanded="${!!ab}">${ab ? 'Fechar histórico' : 'Histórico (' + p.versoes.length + ')'}</button></td></tr>
       ${ab ? `<tr><td colspan="3" class="sub">${tabela(['Versão', 'Publicado', 'Arquivo', ''], p.versoes.map(v => `<tr><td><b>v${v.numero}</b>${v.id === p.versao_id ? ' <span class="tag ok">no ar</span>' : ''}${ORIGEM[v.origem] ? ' <span class="tag">' + ORIGEM[v.origem] + '</span>' : ''}
@@ -152,9 +153,63 @@ TELAS.usuarios = async () => {
   };
 };
 
+/* ---------- alertas por e-mail (Plano de Suprimentos) ---------- */
+const dBr = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(2, 4) : '—';
+const ST_AL = { enviado: ['ok', 'enviado'], erro: ['bad', 'erro'], sem_email: ['warn', 'sem e-mail'], enviando: ['', 'enviando'] };
+const stAl = s => s && ST_AL[s] ? `<span class="tag ${ST_AL[s][0]}">${ST_AL[s][1]}</span>` : '';
+F.alHist = false;
+TELAS.alertas = async () => {
+  const d = await api('GET', '/api/admin/alertas'), c = d.config, T = c.tipos;
+  const ult = d.execucoes[0];
+  const conf = !c.configurado ? '<div class="msg erro">Envio não configurado: preencha <span class="mono">ALERTAS_URL</span> e <span class="mono">ALERTAS_TOKEN</span> no .env e reinicie o serviço.</div>'
+    : c.modo === 'teste' ? `<div class="msg info"><b>Modo teste:</b> todos os alertas vão para <b>${esc(c.redirecionar)}</b>, não para os responsáveis. Para valer, apague <span class="mono">ALERTAS_REDIRECIONAR</span> do .env e reinicie.</div>`
+    : '<div class="msg ok"><b>Ativo:</b> os alertas vão para os responsáveis.</div>';
+  const prox = d.proximos.map(a => `<tr><td style="white-space:nowrap"><b>${dBr(a.data_aviso)}</b></td><td>${esc(T[a.tipo] || a.tipo)}<br><small>evento ${dBr(a.data_ref)}</small></td>
+    <td><span class="mono">${esc(a.obra)}</span> · ${esc(a.insumo)}</td><td>${esc(a.pessoa || '(sem responsável)')}<br><small>${a.email ? esc(a.email) : '<span class="tag warn">sem e-mail</span>'}</small></td><td>${stAl(a.status)}</td></tr>`).join('');
+  const hist = (F.alHist ? d.historico : d.historico.slice(0, 15)).map(h => `<tr><td style="white-space:nowrap">${dt(h.enviado_em || h.criado_em)}</td><td>${esc(T[h.tipo] || h.tipo)}<br><small>evento ${dBr(h.data_ref)}</small></td>
+    <td><span class="mono">${esc(h.obra)}</span> · ${esc(h.insumo)}</td><td>${esc(h.pessoa || '(sem responsável)')}<br><small class="mono">${esc(h.email)}</small>${h.modo === 'teste' ? ' <span class="tag">teste</span>' : ''}</td>
+    <td>${stAl(h.status)}${h.erro ? '<br><small>' + esc(h.erro) + '</small>' : ''}</td></tr>`).join('');
+  $('#m').innerHTML = `<div class="card"><h2>Alertas por e-mail · Plano de Suprimentos</h2>
+    <p class="note">Todo dia às 7h o servidor confere os insumos e avisa o responsável (e-mail cadastrado no painel em <b>Base de dados → Responsáveis e e-mails</b>):
+    5 dias antes e no dia do <b>início do processo</b>, 5 dias antes e no dia da <b>necessidade de compra</b> e 10 dias antes da <b>necessidade obra</b>.
+    Para quando o item tem <b>Compra real</b>; os avisos de início param quando tem <b>Início real</b>. Cada aviso sai uma vez só.</p>
+    ${conf}
+    <div class="row" style="margin-top:14px"><button class="btn ghost sm" id="alSim">Ver o que sairia hoje</button><button class="btn sm" id="alRodar"${c.configurado ? '' : ' disabled'}>Rodar agora</button>
+      <small style="color:var(--muted)">Última execução: ${ult ? dt(ult.em) + ' · ' + esc(ult.resumo) : 'nenhuma ainda'}</small></div>
+    <div id="alRes"></div>
+    <p class="note" style="margin:10px 0 0">Cópia: <b>${esc(c.copia || 'ninguém')}</b> · Itens sem e-mail vão para: <b>${esc(c.sem_email_para || 'ninguém (ficam só registrados aqui)')}</b> · Obras ignoradas: <b>${esc(c.ignorar_obras.join(', '))}</b></p>
+  </div>
+  ${d.erro ? `<div class="card"><div class="msg erro">${esc(d.erro)}</div></div>` : ''}
+  ${d.sem_email.length || d.sem_responsavel ? `<div class="card"><h2>Quem não vai receber</h2>
+    <p class="note">${d.sem_responsavel ? `<b>${d.sem_responsavel}</b> insumos em aberto estão <b>sem responsável</b>. ` : ''}${d.sem_email.length ? 'Responsáveis sem e-mail cadastrado: ' + d.sem_email.map(s => `<b>${esc(s.pessoa)}</b> (${s.itens} itens)`).join(', ') + '.' : ''}
+    Cadastre no painel do Plano de Suprimentos.</p></div>` : ''}
+  <div class="card"><h2>Próximos 15 dias</h2>
+    ${tabela(['Dia do aviso', 'Aviso', 'Insumo', 'Para', ''], prox, 'Nenhum aviso nos próximos 15 dias.')}</div>
+  <div class="card"><h2>Enviados</h2>
+    ${tabela(['Quando', 'Aviso', 'Insumo', 'Para', 'Situação'], hist, 'Nenhum alerta enviado ainda.')}
+    ${d.historico.length > 15 ? `<div class="row" style="margin:10px 0 0"><button class="btn ghost sm" id="alMais">${F.alHist ? 'Mostrar menos' : 'Mostrar todos (' + d.historico.length + ')'}</button></div>` : ''}</div>`;
+  if ($('#alMais')) $('#alMais').onclick = () => { F.alHist = !F.alHist; render(); };
+  const rodar = async (simular, b) => {
+    if (!simular && !confirm(c.modo === 'teste' ? `Rodar agora? Os alertas de hoje vão para ${c.redirecionar} (modo teste).` : 'Rodar agora? Os alertas de hoje que ainda não saíram serão enviados aos responsáveis.')) return;
+    b.disabled = true;
+    try {
+      const r = await api('POST', '/api/admin/alertas/rodar', { simular });
+      const linhas = r.avisos.map(a => `<tr><td>${esc(T[a.tipo] || a.tipo)}<br><small>evento ${dBr(a.data_ref)}</small></td><td><span class="mono">${esc(a.obra)}</span> · ${esc(a.insumo)}</td>
+        <td>${esc(a.para || '(sem e-mail)')}${a.assunto ? '<br><small>' + esc(a.assunto) + '</small>' : ''}</td><td>${stAl(a.status) || (simular ? '<span class="tag">sairia</span>' : '')}${a.erro ? '<br><small>' + esc(a.erro) + '</small>' : ''}</td></tr>`).join('');
+      $('#alRes').innerHTML = `<div style="margin-top:12px">${simular ? '<p class="note" style="margin-bottom:8px"><b>Simulação:</b> nada foi enviado.</p>'
+        : `<p class="note" style="margin-bottom:8px">${r.enviados} enviados · ${r.erros} com erro · ${r.sem_email} sem e-mail · ${r.ja_enviados} já tinham saído.</p>`}
+        ${tabela(['Aviso', 'Insumo', 'Para', ''], linhas, 'Nenhum aviso para hoje.')}</div>`;
+    } catch (e) { toast(e.message, true); }
+    b.disabled = false;
+  };
+  $('#alSim').onclick = e => rodar(true, e.target);
+  $('#alRodar').onclick = e => rodar(false, e.target);
+};
+
 /* ---------- política ---------- */
 const NOMES_BANCO = { 'faoliva-pps': 'Planejamento Semanal (PPS)', 'faoliva-painel': 'Comparativo de Custos', 'faoliva-custo': 'Custos Obras',
-  'faoliva_planejamento': 'Painel de Planejamento', 'faoliva_suprimentos': 'Plano de Suprimentos' };
+  'faoliva_planejamento': 'Painel de Planejamento', 'faoliva_controle_suprimentos': 'Plano de Suprimentos',
+  'faoliva_suprimentos': 'Plano de Suprimentos (indicador antigo)' };
 TELAS.politica = async () => {
   const ps = await api('GET', '/api/admin/politica');
   $('#m').innerHTML = `<div class="card"><h2>Quem pode editar cada painel</h2>

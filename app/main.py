@@ -433,6 +433,26 @@ def adm_painel_alterar(key: str, request: Request, dados: dict = Body(...)):
     return {"ok": True}
 
 
+@app.get("/api/admin/alertas")
+def adm_alertas(request: Request):
+    _admin(request)
+    from . import alertas
+    return alertas.situacao()
+
+
+@app.post("/api/admin/alertas/rodar")
+def adm_alertas_rodar(request: Request, dados: dict = Body(default={})):
+    u = _admin(request)
+    from . import alertas
+    try:
+        r = alertas.executar(simular=bool(dados.get("simular")), quem=u["username"])
+    except alertas.ErroAlertas as e:
+        raise HTTPException(400, str(e)) from e
+    if not r["simulacao"]:
+        log.info("alertas rodados por %s: %s enviados, %s erros", u["username"], r["enviados"], r["erros"])
+    return r
+
+
 @app.get("/api/admin/politica")
 def adm_politica(request: Request):
     _admin(request)

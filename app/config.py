@@ -48,6 +48,15 @@ STATIC_DIR = BASE_DIR / "app" / "static"
 # Pode ser alterado na tela de admin; isto é só o valor inicial.
 POLITICA_INICIAL = {"faoliva-pps": "editor"}
 
+# Alertas por e-mail do Plano de Suprimentos (app/alertas.py). O envio é feito por um Apps Script (deploy/alertas-apps-script.gs).
+ALERTAS_URL = os.getenv("ALERTAS_URL", "").strip()                    # URL /exec do Apps Script publicado como app da Web
+ALERTAS_TOKEN = os.getenv("ALERTAS_TOKEN", "").strip()                # o mesmo TOKEN das propriedades do script
+ALERTAS_REDIRECIONAR = os.getenv("ALERTAS_REDIRECIONAR", "").strip()  # teste: tudo vai para este e-mail, e não para os responsáveis
+ALERTAS_COPIA = os.getenv("ALERTAS_COPIA", "").strip()                # cópia (CC) de todos os alertas; vazio = sem cópia
+ALERTAS_SEM_EMAIL_PARA = os.getenv("ALERTAS_SEM_EMAIL_PARA", "").strip()   # quem recebe os itens sem responsável/e-mail; vazio = ninguém
+ALERTAS_IGNORAR_OBRAS = _lista("ALERTAS_IGNORAR_OBRAS") or ["concluida"]  # status de obra que não gera alerta
+ALERTAS_LINK = os.getenv("ALERTAS_LINK", "").strip()                  # link do painel no e-mail (ex.: https://engenharia.faoliva.com.br/#suprimentos)
+
 PERFIS = {
     "admin": "Administrador",
     "editor": "Planejamento / Apontamento",

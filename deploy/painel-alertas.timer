@@ -1,0 +1,10 @@
+[Unit]
+Description=Painel Engenharia - alertas do Plano de Suprimentos todo dia às 7h
+
+[Timer]
+OnCalendar=*-*-* 07:00:00
+# servidor desligado às 7h: roda assim que ligar (e a rotina recupera os dias perdidos)
+Persistent=true
+
+[Install]
+WantedBy=timers.target
