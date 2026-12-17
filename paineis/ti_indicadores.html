@@ -41,8 +41,41 @@ tr.sel td{background:var(--soft);font-weight:700}
 .como{font-size:12.5px;color:var(--ink-2);line-height:1.6;margin-top:14px;display:grid;gap:4px}
 .como b{color:var(--ink)}
 .vazio{color:var(--muted);font-size:13px;padding:14px 0}
+:root{--ti:#6C5BA7;--ti-2:#C9C2E3}
+.leg{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin-bottom:10px}
+.leg span{display:flex;align-items:center;gap:6px}
+.leg .q{width:10px;height:10px;border-radius:3px;background:var(--ti)}
+.leg .tr{width:16px;height:0;border-top:2px solid var(--ink)}
+.graf{position:relative;height:230px;margin-left:52px}
+.gl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.gl span{position:absolute;right:100%;top:-9px;margin-right:8px;font-size:11.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cols{position:absolute;inset:0;display:flex}
+.col{flex:1;min-width:0;position:relative;background:none;border:0;padding:0;border-radius:6px;cursor:default}
+.col:hover{background:rgba(31,36,43,.05)}
+.col .b{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:min(24px,64%);background:var(--ti);border-radius:4px 4px 0 0}
+.ant{position:absolute;left:50%;transform:translateX(-50%);width:min(36px,88%);border-top:2px solid var(--ink)}
+.eixo{display:flex;margin:6px 0 16px 52px}
+.eixo span{flex:1;min-width:0;text-align:center;font-size:12px;color:var(--muted)}
+.minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.mini{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.mini h3{font-size:12.5px;font-weight:700;color:var(--muted)}
+.mg{position:relative;height:110px;margin-top:22px;display:flex}
+.mg .zero{position:absolute;left:0;right:0;border-top:1px solid var(--line-2)}
+.mb{flex:1;min-width:0;position:relative;background:none;border:0;padding:0;border-radius:6px}
+.mb:hover{background:rgba(31,36,43,.05)}
+.mb i{position:absolute;left:50%;transform:translateX(-50%);width:min(28px,60%);background:var(--ti-2);border-radius:4px}
+.mb.sel i{background:var(--ti)}
+.mb span{position:absolute;left:0;right:0;text-align:center;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.me{display:flex;margin-top:6px}.me span{flex:1;text-align:center;font-size:11.5px;color:var(--muted)}
+.me span.sel{color:var(--ink);font-weight:800}
+details{margin-top:14px}summary{font-size:12.5px;font-weight:700;color:var(--ink-2);cursor:pointer}
+.barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.barra .campo{flex:1;min-width:220px;max-width:460px;font-size:13px}
+.barra .fim{margin-left:auto}
+#dica{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:8px 11px;font-size:12px;line-height:1.55;box-shadow:var(--sh-h);max-width:320px}
+#dica div:first-child{font-weight:700}
 #estado{padding:80px 24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:14px;align-items:center}
-@media (max-width:900px){.in{padding:0 14px}.topo{position:static}.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kpi{padding:12px}.kpi .v{font-size:19px}}
+@media (max-width:900px){.graf{height:190px}.in{padding:0 14px}.topo{position:static}.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kpi{padding:12px}.kpi .v{font-size:19px}}
 </style>
 </head>
 <body>
@@ -54,6 +87,7 @@ tr.sel td{background:var(--soft);font-weight:700}
   <div id="estado" role="status"><div class="spin"></div>Carregando os dados…</div>
   <div id="tela" class="hidden"></div>
 </main>
+<div id="dica" class="hidden" role="tooltip"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -62,7 +96,7 @@ const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','
 const MM = MES.map((m, i) => String(i + 1).padStart(2, '0'));
 const admin = () => !!(window.__PE && window.__PE.admin());
 
-let D = [], REC = {}, INI = '', FIM = '', ANOS = [], ANO = null;
+let D = [], REC = {}, INI = '', FIM = '', ANOS = [], ANO = null, busca = '';
 
 /* ---------- dados: mesma base do painel Custos de TI (banco faoliva-ti) ---------- */
 const abrir = () => new Promise((ok, erro) => { const r = indexedDB.open('faoliva-ti', 1);
@@ -134,10 +168,19 @@ function pp(v, a, ruim, d = 1){
   return `<span class="${ruim == null ? 'neutro' : (x > 0) === ruim ? 'sobe' : 'desce'}">${x > 0 ? '▲' : '▼'} ${num(Math.abs(x), d)} p.p.</span> vs. ${ANO - 1}`;
 }
 const sinal = p => (p > 0 ? '+' : p < 0 ? '−' : '') + pct(Math.abs(p), 1);
+const dica = (...l) => `data-dica="${esc(l.join('\n'))}" aria-label="${esc(l.join(', '))}"`;
+const limpo = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const pctEixo = v => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits:2 }) + '%';
+/* passo "redondo" das linhas de grade: ~4 linhas até o maior valor */
+function escala(max){
+  const p = 10 ** Math.floor(Math.log10(max / 4)), passo = [1, 2, 2.5, 5, 10].map(x => x * p).find(x => x * 4 >= max), n = Math.ceil(max / passo);
+  return { passo, n, topo:n * passo };
+}
 const cel = (v, f) => `<td class="r">${v == null ? '<span class="muted">–</span>' : f(v)}</td>`;
 
 /* ---------- tela ---------- */
 function desenhar(){
+  $('dica').classList.add('hidden');
   const i = ind(ANO), p = ind(String(ANO - 1)), meio = (...l) => l.filter(Boolean).join(' · ');
   const kpi = (rotulo, v, d) => `<div class="card kpi"><div class="l">${rotulo}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
   if (!i) { $('tela').innerHTML = '<p class="vazio">Nenhum gasto de TI lançado neste ano.</p>'; return; }
@@ -153,7 +196,7 @@ function desenhar(){
   </div>
   ${telaRec()}
   ${historico()}
-  ${recorrentes(i)}`;
+  <div id="recs">${recorrentes(i)}</div>`;
 }
 
 /* TI × receita: o mesmo quadro da planilha antiga (hardware, software, receita bruta e %), mês a mês */
@@ -163,12 +206,25 @@ function telaRec(){
   const ix = Object.fromEntries(MM.map(k => [k, indice(ANO, k)])), max = Math.max(...MM.map(k => ix[k] ? ix[k].p : 0)), tot = indice(ANO);
   return `<section class="card" style="margin-top:16px"><h2>TI × Receita · ${ANO}</h2>
     <p class="sub">Quanto da receita bruta vai para TI. Valores em IGP, empresa inteira.${admin() ? ' Digite a receita bruta de cada mês; ela é salva na hora.' : ''}</p>
+    ${grafRec()}
     <div class="rol"><table><thead><tr><th>Mês</th><th class="r">Hardware</th><th class="r">Software</th><th class="r">Total TI</th><th class="r">Receita bruta</th><th>TI / receita</th></tr></thead><tbody>
     ${MM.map((k, i) => { const x = g[k] || { S:0, H:0 }, v = receita(ANO, k);
       return `<tr><td>${MES[i]}</td><td class="r">${num(x.H)}</td><td class="r">${num(x.S)}</td><td class="r"><b>${num(x.S + x.H)}</b></td>
         <td class="r">${admin() ? `<input class="campo rec" inputmode="decimal" data-rec="${k}" aria-label="Receita bruta de ${MES[i]} de ${ANO}, em IGP" value="${v ? v.toLocaleString('pt-BR') : ''}">` : v ? num(v) : '–'}</td>
         <td style="width:34%">${ix[k] ? `<span class="pct"><i style="width:${ix[k].p / max * 70}%"></i>${pct(ix[k].p, 2)}</span>` : '<span class="muted">–</span>'}</td></tr>`; }).join('')}</tbody>
     <tfoot><tr><td colspan="3">Só meses com receita informada</td><td class="r">${tot ? num(tot.ti) : '–'}</td><td class="r">${tot ? num(tot.rec) : '–'}</td><td>${tot ? pct(tot.p, 2) : '–'}</td></tr></tfoot></table></div></section>`;
+}
+function grafRec(){
+  const ks = MM.map(k => [k, indice(ANO, k), indice(String(ANO - 1), k)]);
+  if (!ks.some(x => x[1])) return '';
+  const { passo, n, topo } = escala(Math.max(...ks.flatMap(([, a, b]) => [a ? a.p : 0, b ? b.p : 0])));
+  const temAnt = ks.some(x => x[2]);
+  return `<div class="leg"><span><i class="q"></i>TI / receita em ${ANO}</span>${temAnt ? `<span><i class="tr"></i>Mesmo mês de ${ANO - 1}</span>` : ''}</div>
+    <div class="graf">${Array.from({ length:n + 1 }, (_, i) => `<div class="gl" style="bottom:${i / n * 100}%"><span>${pctEixo(i * passo)}</span></div>`).join('')}
+    <div class="cols">${ks.map(([k, a, b], i) => `<div class="col" tabindex="0" ${dica(MES[i] + '/' + ANO, a ? `TI / receita: ${pct(a.p, 2)}` : 'Receita não informada',
+        ...(a ? [`TI: ${num(a.ti)} · receita: ${num(a.rec)}`] : []), ...(b ? [`${MES[i]}/${ANO - 1}: ${pct(b.p, 2)}`] : []))}>
+      ${a ? `<i class="b" style="height:${a.p / topo * 100}%"></i>` : ''}${b ? `<span class="ant" style="bottom:${b.p / topo * 100}%"></span>` : ''}</div>`).join('')}</div></div>
+    <div class="eixo">${MES.map(m => `<span>${m}</span>`).join('')}</div>`;
 }
 function gravarReceita(inp){
   const t = inp.value.trim(), v = t ? Number(t.replace(/\./g, '').replace(',', '.')) : 0;
@@ -183,10 +239,12 @@ function gravarReceita(inp){
 
 function historico(){
   const ls = ANOS.map(a => [a, ind(a)]).filter(x => x[1]);
-  return `<section class="card" style="margin-top:16px"><h2>Ano a ano</h2><p class="sub">Os mesmos indicadores em todos os anos da base. ${ANOS[0]} vai até ${dbr(FIM).slice(0, 5)}.</p>
+  return `<section class="card" style="margin-top:16px"><h2>Ano a ano</h2><p class="sub">Os mesmos indicadores em todos os anos da base; ${ANO} em destaque. ${ANOS[0]} vai até ${dbr(FIM).slice(0, 5)}. Clique numa coluna para ver o ano.</p>
+    <div class="minis">${MINIS.map(([nome, f, fmt]) => mini(nome, ls.map(([a, x]) => [a, f(x)]).reverse(), fmt)).join('')}</div>
+    <details><summary>Ver em tabela</summary>
     <div class="rol"><table><thead><tr><th>Ano</th><th class="r">Gasto TI (IGP)</th><th class="r">Crescimento real</th><th class="r">TI / receita</th><th class="r">Software</th><th class="r">5 maiores fornec.</th><th class="r">Fornecedores</th><th class="r">Recorrente</th><th class="r">Lançadas após venc.</th></tr></thead>
     <tbody>${ls.map(([a, x]) => `<tr${a === ANO ? ' class="sel"' : ''}><td>${a}</td><td class="r">${num(x.tot)}</td>${cel(x.cresc, v => `<span class="${v > 0 ? 'sobe' : 'desce'}">${sinal(v)}</span>`)}${cel(x.ix && x.ix.p, v => pct(v, 2))}
-      ${cel(x.sw, pct)}${cel(x.top5, pct)}<td class="r">${x.ativos}</td>${cel(x.rec, pct)}${cel(x.atraso, pct)}</tr>`).join('')}</tbody></table></div>
+      ${cel(x.sw, pct)}${cel(x.top5, pct)}<td class="r">${x.ativos}</td>${cel(x.rec, pct)}${cel(x.atraso, pct)}</tr>`).join('')}</tbody></table></div></details>
     <div class="como">
       <div><b>TI sobre a receita</b>: gasto de TI ÷ receita bruta, só nos meses com receita informada.</div>
       <div><b>Crescimento real</b>: gasto em IGP contra o mesmo período do ano anterior. Como o IGP tira a inflação, é aumento de fato.</div>
@@ -196,13 +254,35 @@ function historico(){
     </div></section>`;
 }
 
+const MINIS = [
+  ['Gasto de TI (IGP)', x => x.tot, v => num(v)],
+  ['Crescimento real', x => x.cresc, sinal],
+  ['TI sobre a receita', x => x.ix && x.ix.p, v => pct(v, 2)],
+  ['Peso do software', x => x.sw, v => pct(v)],
+  ['5 maiores fornecedores', x => x.top5, v => pct(v)],
+  ['Gasto recorrente', x => x.rec, v => pct(v)],
+  ['Lançadas depois do vencimento', x => x.atraso, v => pct(v)],
+];
+/* colunas por ano; aceita negativo (crescimento) com a linha do zero no lugar certo */
+function mini(nome, vs, fmt){
+  const ok = vs.filter(([, v]) => v != null).map(([, v]) => v), lo = Math.min(0, ...ok), hi = Math.max(0, ...ok), alt = hi - lo || 1, y = v => (v - lo) / alt * 100;
+  return `<div class="mini"><h3>${nome}</h3><div class="mg">${lo < 0 ? `<div class="zero" style="bottom:${y(0)}%"></div>` : ''}${vs.map(([a, v]) => v == null
+      ? `<button class="mb" data-ano="${a}" ${dica(a, nome + ': sem dado')}><span style="bottom:${y(0)}%">–</span></button>`
+      : `<button class="mb${a === ANO ? ' sel' : ''}" data-ano="${a}" ${dica(a, nome + ': ' + fmt(v))}><i style="bottom:${y(Math.min(v, 0))}%;height:max(2px,${Math.abs(v) / alt * 100}%)"></i>
+        <span style="bottom:calc(${y(Math.max(v, 0))}% + 3px)">${fmt(v)}</span></button>`).join('')}</div>
+    <div class="me">${vs.map(([a]) => `<span${a === ANO ? ' class="sel"' : ''}>${a}</span>`).join('')}</div></div>`;
+}
+
 function recorrentes(i){
   if (!i.recs.length) return '';
+  const ps = limpo(busca).split(/\s+/).filter(Boolean), ls = i.recs.filter(x => ps.every(p => limpo(x.nome).includes(p))), t = soma(ls, x => x.v), max = ls.length && ls[0].v;
   return `<section class="card" style="margin-top:16px"><h2>Fornecedores recorrentes · ${ANO}</h2>
     <p class="sub">Cobraram em ${i.corte} ou mais dos ${i.meses} meses do ano que a base cobre. É o custo fixo de TI.</p>
-    <div class="rol"><table><thead><tr><th>Fornecedor</th><th class="r">Meses com cobrança</th><th class="r">Média por mês</th><th class="r">Total no ano</th><th class="r">% do gasto de TI</th></tr></thead>
-    <tbody>${i.recs.map(x => `<tr><td class="nome" title="${esc(x.nome)}">${esc(x.nome)}</td><td class="r">${x.m.size} de ${i.meses}</td><td class="r">${num(x.v / i.meses, 1)}</td><td class="r">${num(x.v)}</td><td class="r">${pct(x.v / i.tot, 1)}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td>${i.recs.length} fornecedores</td><td></td><td class="r">${num(soma(i.recs, x => x.v) / i.meses, 1)}</td><td class="r">${num(soma(i.recs, x => x.v))}</td><td class="r">${pct(i.rec, 1)}</td></tr></tfoot></table></div></section>`;
+    <div class="barra"><input class="campo" id="busca" type="search" aria-label="Buscar fornecedor" placeholder="Buscar fornecedor…" value="${esc(busca)}"></div>
+    ${ls.length ? `<div class="rol"><table><thead><tr><th>Fornecedor</th><th class="r">Meses com cobrança</th><th class="r">Média por mês</th><th class="r">Total no ano</th><th>% do gasto de TI</th></tr></thead>
+    <tbody>${ls.map(x => `<tr><td class="nome" title="${esc(x.nome)}">${esc(x.nome)}</td><td class="r">${x.m.size} de ${i.meses}</td><td class="r">${num(x.v / i.meses, 1)}</td><td class="r">${num(x.v)}</td><td style="width:22%"><span class="pct"><i style="width:${x.v / max * 70}%"></i>${pct(x.v / i.tot, 1)}</span></td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>${ls.length} ${ls.length === 1 ? 'fornecedor' : 'fornecedores'}</td><td></td><td class="r">${num(t / i.meses, 1)}</td><td class="r">${num(t)}</td><td>${pct(t / i.tot, 1)}</td></tr></tfoot></table></div>`
+    : '<p class="vazio">Nenhum fornecedor recorrente com esse nome.</p>'}</section>`;
 }
 
 /* ---------- eventos ---------- */
@@ -210,7 +290,21 @@ document.addEventListener('change', e => { const t = e.target;
   if (t.id === 'ano') { ANO = t.value; desenhar(); }
   else if (t.dataset.rec) setTimeout(gravarReceita, 0, t);      // espera o foco chegar no próximo campo
 });
-document.addEventListener('input', e => { if (e.target.dataset.rec) e.target.setCustomValidity(''); });
+document.addEventListener('input', e => {
+  if (e.target.id === 'busca') { busca = e.target.value; $('recs').innerHTML = recorrentes(ind(ANO)); const b = $('busca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
+  else if (e.target.dataset.rec) e.target.setCustomValidity('');
+});
+document.addEventListener('click', e => { const b = e.target.closest('[data-ano]');
+  if (b && b.dataset.ano !== ANO) { ANO = b.dataset.ano; $('ano').value = ANO; desenhar(); } });
+function mostrarDica(el, x, y){
+  const c = $('dica'); if (!el) { c.classList.add('hidden'); return; }
+  c.replaceChildren(...el.dataset.dica.split('\n').map(t => Object.assign(document.createElement('div'), { textContent:t })));
+  c.classList.remove('hidden');
+  c.style.left = Math.max(8, Math.min(x + 14, innerWidth - c.offsetWidth - 8)) + 'px'; c.style.top = Math.max(8, Math.min(y + 14, innerHeight - c.offsetHeight - 8)) + 'px';
+}
+document.addEventListener('pointermove', e => mostrarDica(e.target.closest('[data-dica]'), e.clientX, e.clientY));
+document.addEventListener('focusin', e => { const el = e.target.closest('[data-dica]'); if (el && el.matches(':focus-visible')) { const r = el.getBoundingClientRect(); mostrarDica(el, r.left, r.top); } });
+document.addEventListener('focusout', () => mostrarDica(null));
 
 carregar();
 </script>
