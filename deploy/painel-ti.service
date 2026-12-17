@@ -1,5 +1,5 @@
 [Unit]
-Description=Painel F A Oliva - importa a base de Custos de T.I.
+Description=Painel F A Oliva - importa a base de Custos de TI
 After=network-online.target mariadb.service
 Wants=network-online.target
 

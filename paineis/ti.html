@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Custos de T.I. | F A Oliva</title>
-<meta name="description" content="Gastos com software e hardware: evolução, fornecedores, o que mudou em relação ao ano anterior, notas a vencer e peso sobre a receita.">
+<title>Custos de TI | F A Oliva</title>
+<meta name="description" content="Gastos com software e hardware: evolução, fornecedores, o que mudou em relação ao ano anterior e notas a vencer.">
 <link rel="stylesheet" href="/static/base.css">
 <style>
 :root{--sw:#D2003F;--hw:#2F6FD0}
@@ -90,9 +90,6 @@ td.nome{max-width:280px;overflow:hidden;text-overflow:ellipsis}
 .barra .campo{flex:1;min-width:220px;max-width:460px;font-size:13px}
 .barra label{font-size:13px;display:flex;gap:6px;align-items:center}
 .barra .fim{margin-left:auto}
-.rec{width:130px;text-align:right;min-height:32px;padding:5px 8px}
-.pct{display:flex;align-items:center;gap:10px}
-.pct i{height:8px;border-radius:0 4px 4px 0;background:var(--ink-2);display:block}
 #dica{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:8px 11px;font-size:12px;line-height:1.55;box-shadow:var(--sh-h);max-width:320px}
 #dica div:first-child{font-weight:700}
 #estado{padding:80px 24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:14px;align-items:center}
@@ -102,7 +99,7 @@ td.nome{max-width:280px;overflow:hidden;text-overflow:ellipsis}
 </head>
 <body>
 <header class="topo"><div class="in">
-  <div class="tit"><h1>Custos de T.I.</h1><span id="base"></span></div>
+  <div class="tit"><h1>Custos de TI</h1><span id="base"></span></div>
   <div class="abas" role="tablist" id="abas"></div>
 </div></header>
 <main class="in">
@@ -116,11 +113,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const MM = MES.map((m, i) => String(i + 1).padStart(2, '0'));
-const ABAS = { geral:'Visão geral', forn:'Fornecedores', lanc:'Lançamentos', rec:'T.I. × Receita' };
+const ABAS = { geral:'Visão geral', forn:'Fornecedores', lanc:'Lançamentos' };
 const TIPOS = { S:'Software', H:'Hardware' };
-const admin = () => !!(window.__PE && window.__PE.admin());
 
-let D = [], IGP = 0, REC = {}, INI = '', FIM = '', ANOS = [];
+let D = [], IGP = 0, INI = '', FIM = '', ANOS = [];
 let aba = 'geral', ordem = 'total', limite = 100;
 const F = { ano:null, mes:'', tipo:'', emp:'', moeda:'igp', forn:'', prod:'', busca:'', vencer:false };   // ano: '' = todos, null = ainda não escolhido
 
@@ -132,14 +128,14 @@ const pedir = (modo, fn) => abrir().then(db => new Promise((ok, erro) => { const
 
 async function carregar(){
   try {
-    const [n, rec] = await Promise.all([pedir('readonly', s => s.get('notas')), pedir('readonly', s => s.get('receita'))]);
+    const n = await pedir('readonly', s => s.get('notas'));
     if (!n) return avisar('Ainda não há dados. A TI precisa rodar a importação no servidor (python -m app.ti).');
     const c = Object.fromEntries(n.campos.map((k, i) => [k, i]));
     D = Object.values(n.linhas).map(l => ({ e:l[c.emissao], l:l[c.lancamento], v:l[c.vencimento], nf:l[c.nf], ap:l[c.ap], us:l[c.usuario],
       emp:l[c.empresa], forn:l[c.fornecedor], prod:l[c.produto], cl:l[c.classe], t:l[c.tipo] === 'Hardware' ? 'H' : 'S',
       un:l[c.unidade], q:l[c.qtd], rs:l[c.valor], igp:l[c.igp] }));
     D.sort((a, b) => b.l.localeCompare(a.l) || b.e.localeCompare(a.e));
-    IGP = n.igp_hoje; REC = rec || {};
+    IGP = n.igp_hoje;
     INI = D.reduce((m, r) => r.e < m ? r.e : m, '9'); FIM = D.reduce((m, r) => r.e > m ? r.e : m, '');
     ANOS = []; for (let a = +FIM.slice(0, 4); a >= +INI.slice(0, 4); a--) ANOS.push(String(a));
     if (F.ano === null) F.ano = ANOS[0];
@@ -153,7 +149,7 @@ function avisar(txt, tentar){
   $('estado').innerHTML = `<span>${esc(txt)}</span>${tentar ? '<button class="btn ghost" id="de_novo">Tentar de novo</button>' : ''}`;
   if (tentar) $('de_novo').onclick = carregar;
 }
-window.peAtualizar = () => { if (!document.activeElement.matches('input')) carregar(); };   // base nova no servidor; não atrapalha quem digita
+window.peAtualizar = () => { if (!document.activeElement.matches('input')) carregar(); };   // base nova no servidor; não atrapalha quem digita a busca
 
 /* ---------- contas ---------- */
 const num = (n, d = 0) => n.toLocaleString('pt-BR', { minimumFractionDigits:d, maximumFractionDigits:d });
@@ -184,14 +180,6 @@ function grupos(l, campo){
   l.forEach(r => { const x = g[r[campo]] = g[r[campo]] || { nome:r[campo], S:0, H:0, total:0, n:0 }, v = val(r); x[r.t] += v; x.total += v; x.n++; });
   return Object.values(g).sort((a, b) => b.total - a.total);
 }
-const receita = (a, m) => (REC[a] || {})[m] || 0;
-/* T.I. sobre receita: só meses com receita informada, senão o gasto entra sem a receita e o índice sai inflado */
-function indice(ano, mes){
-  let ti = 0, rec = 0;
-  D.forEach(r => { if (noPeriodo(r, ano, mes) && receita(r.e.slice(0, 4), r.e.slice(5, 7))) ti += r.igp; });
-  Object.keys(REC).forEach(a => { if (!ano || a === ano) MM.forEach(m => { if (!mes || m === mes) rec += receita(a, m); }); });
-  return rec ? { ti, rec, p:ti / rec } : null;
-}
 const rotulo = () => F.ano ? (F.mes ? MES[F.mes - 1] + '/' : '') + F.ano : F.mes ? MES[F.mes - 1] + ' de todos os anos' : 'todos os anos';
 function variacao(v, ant){
   if (!ant) return '';
@@ -202,17 +190,17 @@ const dica = (...l) => `data-dica="${esc(l.join('\n'))}" aria-label="${esc(l.joi
 
 /* ---------- moldura ---------- */
 function desenhar(){
-  $('abas').innerHTML = Object.entries(ABAS).filter(([k]) => k !== 'rec' || admin() || Object.keys(REC).length)
+  $('abas').innerHTML = Object.entries(ABAS)
     .map(([k, n]) => `<button role="tab" aria-selected="${k === aba}" data-aba="${k}">${n}</button>`).join('');
   const sel = (k, nome, ops) => `<label>${nome}<select data-f="${k}">${ops.map(([v, n]) => `<option value="${esc(v)}"${v === F[k] ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
   $('filtros').innerHTML = sel('ano', 'Ano', [['', 'Todos'], ...ANOS.map(a => [a, a])])
-    + (aba === 'rec' ? '' : sel('mes', 'Mês', [['', 'Todos'], ...MES.map((m, i) => [MM[i], m])])
+    + sel('mes', 'Mês', [['', 'Todos'], ...MES.map((m, i) => [MM[i], m])])
     + sel('tipo', 'Tipo', [['', 'Todos'], ['S', 'Software'], ['H', 'Hardware']])
     + sel('emp', 'Empresa', [['', 'Todas'], ...[...new Set(D.map(r => r.emp))].sort().map(e => [e, e])])
     + sel('moeda', 'Moeda', [['igp', 'IGP'], ['cor', 'R$ corrigido pelo IGP'], ['rs', 'R$ da nota']])
-    + ['forn', 'prod'].filter(k => F[k]).map(k => `<button class="chip" data-limpa="${k}" title="Tirar este filtro"><span>${esc(F[k])}</span>✕</button>`).join(''));
+    + ['forn', 'prod'].filter(k => F[k]).map(k => `<button class="chip" data-limpa="${k}" title="Tirar este filtro"><span>${esc(F[k])}</span>✕</button>`).join('');
   $('dica').classList.add('hidden');
-  $('tela').innerHTML = { geral:telaGeral, forn:telaForn, lanc:telaLanc, rec:telaRec }[aba]();
+  $('tela').innerHTML = { geral:telaGeral, forn:telaForn, lanc:telaLanc }[aba]();
 }
 
 /* ---------- visão geral ---------- */
@@ -220,12 +208,11 @@ function telaGeral(){
   const l = doPeriodo(), ant = anterior(), tot = soma(l), n = meses();
   const parte = t => { const v = soma(l.filter(r => r.t === t)), a = ant && soma(ant.filter(r => r.t === t));
     return `<div class="card kpi"><div class="l"><i class="cor ${t}"></i>${TIPOS[t]}</div><div class="v">${din(v)}</div><div class="d">${tot ? pct(v / tot) + ' do total' : ''}${a ? ' · ' + variacao(v, a) : ''}</div></div>`; };
-  const venc = D.filter(r => recorte(r) && r.v >= hoje()), ix = indice(F.ano, F.mes);
+  const venc = D.filter(r => recorte(r) && r.v >= hoje());
   return `<div class="g kpis">
     <div class="card kpi"><div class="l">Total · ${rotulo()}</div><div class="v">${din(tot)}</div><div class="d">${ant ? variacao(tot, soma(ant)) + (F.ano === ANOS[0] && (!F.mes || F.mes === FIM.slice(5, 7)) ? ' até ' + dbr(FIM).slice(0, 5) : '') : num(l.length) + ' itens lançados'}</div></div>
     ${F.tipo ? '' : parte('S') + parte('H')}
     <div class="card kpi"><div class="l">Média por mês</div><div class="v">${din(tot / n)}</div><div class="d">em ${n} ${n > 1 ? 'meses' : 'mês'}</div></div>
-    ${ix ? `<button class="card kpi" data-aba="rec"><div class="l">T.I. sobre a receita</div><div class="v">${pct(ix.p, 2)}</div><div class="d">meses com receita informada</div></button>` : ''}
     <button class="card kpi" data-vencer="1"><div class="l">A vencer</div><div class="v">${din(soma(venc))}</div><div class="d">${num(venc.length)} itens, de hoje em diante</div></button>
   </div>
   <div class="g${F.ano ? ' g21' : ''}"><section class="card">${grafico()}</section>${F.ano ? `<section class="card mud">${mudou(l, ant)}</section>` : ''}</div>
@@ -324,31 +311,6 @@ function baixar(){
   a.download = `custos-ti-${hoje()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-/* ---------- T.I. × receita (sempre em IGP, empresa inteira) ---------- */
-function telaRec(){
-  const ano = F.ano, ks = ano ? MM : ANOS, g = {};
-  D.forEach(r => { if (!noPeriodo(r, ano)) return; const k = ano ? r.e.slice(5, 7) : r.e.slice(0, 4), x = g[k] = g[k] || { S:0, H:0 }; x[r.t] += r.igp; });
-  const ix = Object.fromEntries(ks.map(k => [k, ano ? indice(ano, k) : indice(k)])), max = Math.max(...ks.map(k => ix[k] ? ix[k].p : 0)), tot = indice(ano);
-  return `<section class="card" style="margin-top:16px"><h2>Quanto da receita vai para T.I. · ${ano || 'todos os anos'}</h2>
-    <p class="sub">Valores em IGP, empresa inteira.${!admin() ? '' : ano ? ' Digite a receita bruta de cada mês; ela é salva na hora.' : ' Para informar a receita, escolha um ano.'}</p>
-    <div class="rol"><table><thead><tr><th>${ano ? 'Mês' : 'Ano'}</th><th class="r">Software</th><th class="r">Hardware</th><th class="r">Total T.I.</th><th class="r">Receita bruta</th><th>T.I. / receita</th></tr></thead><tbody>
-    ${ks.map((k, i) => { const x = g[k] || { S:0, H:0 }, v = ano ? receita(ano, k) : ix[k] && ix[k].rec;
-      return `<tr><td>${ano ? MES[i] : k}</td><td class="r">${num(x.S)}</td><td class="r">${num(x.H)}</td><td class="r"><b>${num(x.S + x.H)}</b></td>
-        <td class="r">${ano && admin() ? `<input class="campo rec" inputmode="decimal" data-rec="${k}" aria-label="Receita bruta de ${MES[i]} de ${ano}, em IGP" value="${v ? v.toLocaleString('pt-BR') : ''}">` : v ? num(v) : '–'}</td>
-        <td style="width:34%">${ix[k] ? `<span class="pct"><i style="width:${ix[k].p / max * 70}%"></i>${pct(ix[k].p, 2)}</span>` : '<span class="muted">–</span>'}</td></tr>`; }).join('')}</tbody>
-    <tfoot><tr><td colspan="3">Só meses com receita informada</td><td class="r">${tot ? num(tot.ti) : '–'}</td><td class="r">${tot ? num(tot.rec) : '–'}</td><td>${tot ? pct(tot.p, 2) : '–'}</td></tr></tfoot></table></div></section>`;
-}
-function gravarReceita(inp){
-  const t = inp.value.trim(), v = t ? Number(t.replace(/\./g, '').replace(',', '.')) : 0;
-  if (!(v >= 0)) { inp.setCustomValidity('Digite só o número, por exemplo 13.479'); inp.reportValidity(); return; }
-  const a = REC[F.ano] = { ...REC[F.ano] };
-  if (v) a[inp.dataset.rec] = v; else delete a[inp.dataset.rec];
-  pedir('readwrite', s => s.put(REC, 'receita')).catch(console.error);    // o aviso de salvo/erro é do servidor (pe-shim)
-  const prox = document.activeElement.dataset.rec;
-  $('tela').innerHTML = telaRec();        // só a tabela: redesenhar as abas engoliria o clique de quem já foi para outra
-  if (prox) document.querySelector(`[data-rec="${prox}"]`).select();
-}
-
 /* ---------- eventos ---------- */
 const ir = k => { aba = k; limite = 100; desenhar(); window.scrollTo(0, 0); };
 document.addEventListener('click', e => {
@@ -367,12 +329,10 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { const t = e.target;
   if (t.dataset.f) { F[t.dataset.f] = t.value; limite = 100; if (!anterior() && ordem === 'dif') ordem = 'total'; desenhar(); document.querySelector(`[data-f="${t.dataset.f}"]`).focus(); }
   else if ('ordem' in t.dataset) { ordem = t.value; desenhar(); }
-  else if (t.dataset.rec) setTimeout(gravarReceita, 0, t);      // espera o foco chegar no próximo campo
   else if (t.id === 'vencer') { F.vencer = t.checked; $('lista').innerHTML = lista(); }
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'busca') { F.busca = e.target.value; limite = 100; $('lista').innerHTML = lista(); }
-  else if (e.target.dataset.rec) e.target.setCustomValidity('');
 });
 function mostrarDica(el, x, y){
   const c = $('dica'); if (!el) { c.classList.add('hidden'); return; }

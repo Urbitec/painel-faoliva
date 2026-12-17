@@ -1,5 +1,5 @@
 [Unit]
-Description=Painel F A Oliva - base de Custos de T.I. de hora em hora
+Description=Painel F A Oliva - base de Custos de TI de hora em hora
 
 [Timer]
 OnCalendar=hourly

@@ -57,7 +57,7 @@ ALERTAS_SEM_EMAIL_PARA = os.getenv("ALERTAS_SEM_EMAIL_PARA", "").strip()   # que
 ALERTAS_IGNORAR_OBRAS = _lista("ALERTAS_IGNORAR_OBRAS") or ["concluida"]  # status de obra que não gera alerta
 ALERTAS_LINK = os.getenv("ALERTAS_LINK", "").strip()                  # link do painel no e-mail (ex.: https://painelfaoliva.faoliva.com.br/#suprimentos)
 
-# Painel Custos de T.I. (app/ti.py): planilha alimentada pelo n8n com os dados do MEGA, em CSV
+# Painel Custos de TI (app/ti.py): planilha alimentada pelo n8n com os dados do MEGA, em CSV
 TI_PLANILHA_URL = os.getenv("TI_PLANILHA_URL", "").strip()
 
 PERFIS = {

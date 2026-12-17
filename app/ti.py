@@ -1,4 +1,4 @@
-"""Base do painel Custos de T.I.: lê a planilha que o n8n alimenta com os dados do MEGA e grava no servidor.
+"""Base do painel Custos de TI: lê a planilha que o n8n alimenta com os dados do MEGA e grava no servidor.
 
 O painel (paineis/ti.html) lê o resultado pelo mesmo caminho dos outros: banco "faoliva-ti", chave "notas".
 Só grava o que mudou, então pode rodar de hora em hora (deploy/painel-ti.timer).

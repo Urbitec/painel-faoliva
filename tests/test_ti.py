@@ -1,4 +1,4 @@
-"""Importação da base de T.I.:  python -m tests.test_ti"""
+"""Importação da base de TI:  python -m tests.test_ti"""
 import csv
 import io
 
