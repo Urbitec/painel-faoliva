@@ -59,6 +59,7 @@ ALERTAS_LINK = os.getenv("ALERTAS_LINK", "").strip()                  # link do 
 
 # Painel Custos de TI (app/ti.py): planilha alimentada pelo n8n com os dados do MEGA, em CSV
 TI_PLANILHA_URL = os.getenv("TI_PLANILHA_URL", "").strip()
+TI_RECEITA_URL = os.getenv("TI_RECEITA_URL", "").strip()     # aba de receita bruta (Ano | Jan ... Dez), mesma planilha
 
 PERFIS = {
     "admin": "Administrador",

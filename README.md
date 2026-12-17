@@ -214,8 +214,9 @@ O n8n puxa as notas do MEGA para uma planilha Google. De hora em hora (`deploy/p
 lê essa planilha (`TI_PLANILHA_URL` no `.env`, formato CSV) e grava só o que mudou; os dois painéis da área TI leem do servidor.
 Se a planilha vier com menos de 90% das linhas que a base já tem, nada é alterado (o n8n pode estar no meio da escrita).
 
-A receita bruta (em IGP) é digitada pelo administrador no painel **Indicadores de TI**, quadro **TI × Receita**.
-O índice só considera meses com receita informada.
+A receita bruta (em IGP) vem de outra aba da mesma planilha (`TI_RECEITA_URL`, o mesmo link com o `gid` dessa aba),
+importada junto: 1ª linha `Ano | Jan | Fev | ... | Dez`, uma linha por ano. O índice TI ÷ receita só considera
+meses com receita lançada. Aba vazia não apaga a receita que já está no painel.
 
 ```bash
 venv/bin/python -m app.ti                                             # importa agora (--forcar aceita planilha que encolheu)

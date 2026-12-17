@@ -1,6 +1,7 @@
 """Base do painel Custos de TI: lê a planilha que o n8n alimenta com os dados do MEGA e grava no servidor.
 
-O painel (paineis/ti.html) lê o resultado pelo mesmo caminho dos outros: banco "faoliva-ti", chave "notas".
+Os painéis (paineis/ti.html e ti_indicadores.html) leem o resultado pelo mesmo caminho dos outros:
+banco "faoliva-ti", chaves "notas" e "receita" (esta da aba de receita bruta, TI_RECEITA_URL).
 Só grava o que mudou, então pode rodar de hora em hora (deploy/painel-ti.timer).
 
     venv/bin/python -m app.ti              # importa agora
@@ -8,6 +9,7 @@ Só grava o que mudou, então pode rodar de hora em hora (deploy/painel-ti.timer
 """
 import csv
 import io
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -22,6 +24,7 @@ CAMPOS = ["emissao", "lancamento", "vencimento", "nf", "ap", "usuario", "empresa
 COLUNAS = ["ID", "Data Emissao", "Data Lancamento", "Data Vencimento", "Nota Fiscal", "Codigo AP", "Usuario",
            "Nome Filial", "Nome Fornecedor", "Nome Produto", "Nome Classe", "Classificacao", "Unidade",
            "Quantidade", "Valor Produto", "Valor IGP", "IGP Hoje"]
+MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 
 
 class ErroTI(RuntimeError):
@@ -75,15 +78,64 @@ def mudancas(atual: dict | None, novo: dict) -> list:
     return ops
 
 
+def _valor(s: str) -> float:
+    """Receita como a planilha exporta: 13.479 / 13479 / 13.479,25 / R$ 13.479"""
+    s = re.sub(r"[R$\s]", "", s)
+    if re.fullmatch(r"\d{1,3}(\.\d{3})+", s):     # 13.479 é milhar, não decimal
+        s = s.replace(".", "")
+    return numero(s)
+
+
+def montar_receita(texto: str) -> dict:
+    """CSV da aba de receita (Ano | Jan | Fev | ... | Dez, em IGP) -> {"2025": {"01": 35879.0, ...}}"""
+    linhas = list(csv.reader(io.StringIO(texto, newline="")))
+    cab = [c.strip().lower()[:3] for c in (linhas[0] if linhas else [])]
+    if not cab or cab[0] != "ano" or any(m not in cab for m in MESES):
+        raise ErroTI("A aba de receita não veio como esperado: a 1ª linha deve ser Ano, Jan, Fev, ..., Dez. "
+                     "Confira o link em TI_RECEITA_URL (o gid tem que ser o da aba de receita).")
+    rec = {}
+    for n, l in enumerate(linhas[1:], start=2):
+        l = dict(zip(cab, l))
+        ano = l.get("ano", "").strip().replace(".", "")
+        if not ano:
+            continue
+        if not re.fullmatch(r"(19|20)\d\d", ano):
+            raise ErroTI(f"Linha {n} da aba de receita: ano inválido ({ano}).")
+        for i, m in enumerate(MESES):
+            try:
+                v = _valor(l.get(m, ""))
+            except ValueError as e:
+                raise ErroTI(f"Linha {n} da aba de receita, {m}/{ano}: valor inválido ({l.get(m)}).") from e
+            if v:
+                rec.setdefault(ano, {})[f"{i + 1:02d}"] = v
+    return rec
+
+
+def _baixar(url: str) -> str:
+    try:
+        with urllib.request.urlopen(url, timeout=120) as r:
+            return r.read().decode("utf-8-sig")
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        raise ErroTI(f"Não consegui baixar a planilha: {e}") from e
+
+
+def importar_receita() -> str:
+    if not config.TI_RECEITA_URL:
+        return "Receita: TI_RECEITA_URL não preenchida no .env, nada feito."
+    novo = montar_receita(_baixar(config.TI_RECEITA_URL))
+    atual, _ = kv.ler(BANCO, STORE, "receita")
+    if not novo and atual:      # aba vazia por engano não apaga a receita que já está no painel
+        raise ErroTI("A aba de receita veio vazia. Nada foi alterado.")
+    if novo == atual:
+        return "Receita: nada mudou."
+    kv.gravar(BANCO, STORE, "receita", [{"o": "s", "p": [], "v": novo}], "importador-ti", None)
+    return f"Receita atualizada: {sum(len(m) for m in novo.values())} meses."
+
+
 def importar(forcar: bool = False) -> str:
     if not config.TI_PLANILHA_URL:
         raise ErroTI("Preencha TI_PLANILHA_URL no .env.")
-    try:
-        with urllib.request.urlopen(config.TI_PLANILHA_URL, timeout=120) as r:
-            texto = r.read().decode("utf-8-sig")
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
-        raise ErroTI(f"Não consegui baixar a planilha: {e}") from e
-    novo = montar(texto)
+    novo = montar(_baixar(config.TI_PLANILHA_URL))
     atual, _ = kv.ler(BANCO, STORE, CHAVE)
     tem, vem = len((atual or {}).get("linhas") or {}), len(novo["linhas"])
     # o n8n pode estar reescrevendo a planilha bem na hora: não troca a base boa por uma pela metade
@@ -99,7 +151,10 @@ def importar(forcar: bool = False) -> str:
 
 if __name__ == "__main__":
     init()
-    try:
-        print(importar("--forcar" in sys.argv[1:]))
-    except ErroTI as ex:
-        print(f"ERRO: {ex}"); sys.exit(1)
+    falhou = False
+    for passo in (lambda: importar("--forcar" in sys.argv[1:]), importar_receita):   # uma falha não impede a outra
+        try:
+            print(passo())
+        except ErroTI as ex:
+            print(f"ERRO: {ex}"); falhou = True
+    sys.exit(1 if falhou else 0)

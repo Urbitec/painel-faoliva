@@ -35,7 +35,6 @@ tbody tr:hover td{background:var(--soft)}
 tfoot td{font-weight:800;border-bottom:0;border-top:2px solid var(--line-2)}
 td.nome{max-width:320px;overflow:hidden;text-overflow:ellipsis}
 tr.sel td{background:var(--soft);font-weight:700}
-.rec{width:130px;text-align:right;min-height:32px;padding:5px 8px}
 .pct{display:flex;align-items:center;gap:10px}
 .pct i{height:8px;border-radius:0 4px 4px 0;background:var(--ink-2);display:block}
 .como{font-size:12.5px;color:var(--ink-2);line-height:1.6;margin-top:14px;display:grid;gap:4px}
@@ -94,7 +93,6 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const MM = MES.map((m, i) => String(i + 1).padStart(2, '0'));
-const admin = () => !!(window.__PE && window.__PE.admin());
 
 let D = [], REC = {}, INI = '', FIM = '', ANOS = [], ANO = null, busca = '';
 
@@ -126,7 +124,7 @@ function avisar(txt, tentar){
   $('estado').innerHTML = `<span>${esc(txt)}</span>${tentar ? '<button class="btn ghost" id="de_novo">Tentar de novo</button>' : ''}`;
   if (tentar) $('de_novo').onclick = carregar;
 }
-window.peAtualizar = () => { if (!document.activeElement.matches('input')) carregar(); };   // base nova no servidor; não atrapalha quem digita a receita
+window.peAtualizar = () => { if (!document.activeElement.matches('input')) carregar(); };   // base nova no servidor; não atrapalha quem digita na busca
 
 /* ---------- contas ---------- */
 const num = (n, d = 0) => n.toLocaleString('pt-BR', { minimumFractionDigits:d, maximumFractionDigits:d });
@@ -186,7 +184,7 @@ function desenhar(){
   if (!i) { $('tela').innerHTML = '<p class="vazio">Nenhum gasto de TI lançado neste ano.</p>'; return; }
   $('tela').innerHTML = `<div class="g kpis">
     ${kpi('TI sobre a receita', i.ix ? pct(i.ix.p, 2) : '–', i.ix ? meio(`${i.ix.n} ${i.ix.n > 1 ? 'meses' : 'mês'} com receita`, pp(i.ix.p, p && p.ix && p.ix.p, true, 2))
-      : admin() ? 'Informe a receita no quadro abaixo' : 'Receita do ano ainda não informada')}
+      : 'Receita do ano ainda não lançada na planilha')}
     ${kpi('Crescimento real do gasto', i.cresc == null ? '–' : `<span class="${i.cresc > 0 ? 'sobe' : 'desce'}">${sinal(i.cresc)}</span>`,
       i.cresc == null ? 'A base não tem o ano anterior completo' : `${ANO === ANOS[0] ? 'Até ' + dbr(FIM).slice(0, 5) + ', c' : 'C'}ontra o mesmo período de ${ANO - 1}`)}
     ${kpi('Peso do software', pct(i.sw), meio('do gasto de TI', pp(i.sw, p && p.sw, null)))}
@@ -205,12 +203,12 @@ function telaRec(){
   D.forEach(r => { if (!r.e.startsWith(ANO)) return; const x = g[r.e.slice(5, 7)] = g[r.e.slice(5, 7)] || { S:0, H:0 }; x[r.t] += r.igp; });
   const ix = Object.fromEntries(MM.map(k => [k, indice(ANO, k)])), max = Math.max(...MM.map(k => ix[k] ? ix[k].p : 0)), tot = indice(ANO);
   return `<section class="card" style="margin-top:16px"><h2>TI × Receita · ${ANO}</h2>
-    <p class="sub">Quanto da receita bruta vai para TI. Valores em IGP, empresa inteira.${admin() ? ' Digite a receita bruta de cada mês; ela é salva na hora.' : ''}</p>
+    <p class="sub">Quanto da receita bruta vai para TI. Valores em IGP, empresa inteira. A receita bruta vem da aba de receita da planilha do MEGA (atualiza de hora em hora).</p>
     ${grafRec()}
     <div class="rol"><table><thead><tr><th>Mês</th><th class="r">Hardware</th><th class="r">Software</th><th class="r">Total TI</th><th class="r">Receita bruta</th><th>TI / receita</th></tr></thead><tbody>
     ${MM.map((k, i) => { const x = g[k] || { S:0, H:0 }, v = receita(ANO, k);
       return `<tr><td>${MES[i]}</td><td class="r">${num(x.H)}</td><td class="r">${num(x.S)}</td><td class="r"><b>${num(x.S + x.H)}</b></td>
-        <td class="r">${admin() ? `<input class="campo rec" inputmode="decimal" data-rec="${k}" aria-label="Receita bruta de ${MES[i]} de ${ANO}, em IGP" value="${v ? v.toLocaleString('pt-BR') : ''}">` : v ? num(v) : '–'}</td>
+        <td class="r">${v ? num(v) : '–'}</td>
         <td style="width:34%">${ix[k] ? `<span class="pct"><i style="width:${ix[k].p / max * 70}%"></i>${pct(ix[k].p, 2)}</span>` : '<span class="muted">–</span>'}</td></tr>`; }).join('')}</tbody>
     <tfoot><tr><td colspan="3">Só meses com receita informada</td><td class="r">${tot ? num(tot.ti) : '–'}</td><td class="r">${tot ? num(tot.rec) : '–'}</td><td>${tot ? pct(tot.p, 2) : '–'}</td></tr></tfoot></table></div></section>`;
 }
@@ -225,16 +223,6 @@ function grafRec(){
         ...(a ? [`TI: ${num(a.ti)} · receita: ${num(a.rec)}`] : []), ...(b ? [`${MES[i]}/${ANO - 1}: ${pct(b.p, 2)}`] : []))}>
       ${a ? `<i class="b" style="height:${a.p / topo * 100}%"></i>` : ''}${b ? `<span class="ant" style="bottom:${b.p / topo * 100}%"></span>` : ''}</div>`).join('')}</div></div>
     <div class="eixo">${MES.map(m => `<span>${m}</span>`).join('')}</div>`;
-}
-function gravarReceita(inp){
-  const t = inp.value.trim(), v = t ? Number(t.replace(/\./g, '').replace(',', '.')) : 0;
-  if (!(v >= 0)) { inp.setCustomValidity('Digite só o número, por exemplo 13.479'); inp.reportValidity(); return; }
-  const a = REC[ANO] = { ...REC[ANO] };
-  if (v) a[inp.dataset.rec] = v; else delete a[inp.dataset.rec];
-  pedir('readwrite', s => s.put(REC, 'receita')).catch(console.error);    // o aviso de salvo/erro é do servidor (pe-shim)
-  const prox = document.activeElement.dataset.rec;
-  desenhar();
-  if (prox) document.querySelector(`[data-rec="${prox}"]`).select();
 }
 
 function historico(){
@@ -289,11 +277,9 @@ function recorrentes(i){
 /* ---------- eventos ---------- */
 document.addEventListener('change', e => { const t = e.target;
   if (t.id === 'ano') { ANO = t.value; desenhar(); }
-  else if (t.dataset.rec) setTimeout(gravarReceita, 0, t);      // espera o foco chegar no próximo campo
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'busca') { busca = e.target.value; $('recs').innerHTML = recorrentes(ind(ANO)); const b = $('busca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
-  else if (e.target.dataset.rec) e.target.setCustomValidity('');
 });
 document.addEventListener('click', e => { const b = e.target.closest('[data-ano]');
   if (b && b.dataset.ano !== ANO) { ANO = b.dataset.ano; $('ano').value = ANO; desenhar(); } });

@@ -28,6 +28,17 @@ assert ti.mudancas(a, a) == []
 assert ti.mudancas(None, a)[0]["p"] == []
 assert kv.aplicar(a, ti.mudancas(a, b)) == b                          # muda, inclui e apaga
 
+r = ti.montar_receita("Ano,Jan,Fev,Mar,Abr,Mai,Jun,Jul,Ago,Set,Out,Nov,Dez\n"
+                      '2.025,"35.879",48578,"R$ 52.206,50",,,,,,,,,\n,,,,,,,,,,,,\n2026,13.479,,,,,,,,,,,\n')
+assert r == {"2025": {"01": 35879, "02": 48578, "03": 52206.5}, "2026": {"01": 13479}}, r
+
+for ruim in ("<html>login</html>", "Ano,Jan\n2025,1\n", "Ano,Jan,Fev,Mar,Abr,Mai,Jun,Jul,Ago,Set,Out,Nov,Dez\n2025,abc,,,,,,,,,,,\n"):
+    try:
+        ti.montar_receita(ruim)
+        raise SystemExit(f"aceitou aba de receita inválida: {ruim!r}")
+    except ti.ErroTI:
+        pass
+
 try:
     ti.montar("<html>login</html>")
     raise SystemExit("aceitou uma página que não é a planilha")
