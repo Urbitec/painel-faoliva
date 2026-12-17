@@ -56,17 +56,17 @@ tr.sel td{background:var(--soft);font-weight:700}
 .ant{position:absolute;left:50%;transform:translateX(-50%);width:min(36px,88%);border-top:2px solid var(--ink)}
 .eixo{display:flex;margin:6px 0 16px 52px}
 .eixo span{flex:1;min-width:0;text-align:center;font-size:12px;color:var(--muted)}
-.minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 .mini{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.mini .v{font-size:20px;font-weight:800;margin-top:2px;white-space:nowrap}.mini .v small{font-size:12px;font-weight:600;color:var(--muted)}
 .mini h3{font-size:12.5px;font-weight:700;color:var(--muted)}
-.mg{position:relative;height:110px;margin-top:22px;display:flex}
+.mg{position:relative;height:90px;margin-top:10px;display:flex}
 .mg .zero{position:absolute;left:0;right:0;border-top:1px solid var(--line-2)}
 .mb{flex:1;min-width:0;position:relative;background:none;border:0;padding:0;border-radius:6px}
 .mb:hover{background:rgba(31,36,43,.05)}
-.mb i{position:absolute;left:50%;transform:translateX(-50%);width:min(28px,60%);background:var(--ti-2);border-radius:4px}
+.mb i{position:absolute;left:50%;transform:translateX(-50%);width:min(22px,64%);background:var(--ti-2);border-radius:4px}
 .mb.sel i{background:var(--ti)}
-.mb span{position:absolute;left:0;right:0;text-align:center;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-.me{display:flex;margin-top:6px}.me span{flex:1;text-align:center;font-size:11.5px;color:var(--muted)}
+.me{display:flex;margin-top:6px}.me span{flex:1;min-width:0;text-align:center;font-size:11px;color:var(--muted)}
 .me span.sel{color:var(--ink);font-weight:800}
 details{margin-top:14px}summary{font-size:12.5px;font-weight:700;color:var(--ink-2);cursor:pointer}
 .barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
@@ -265,12 +265,13 @@ const MINIS = [
 ];
 /* colunas por ano; aceita negativo (crescimento) com a linha do zero no lugar certo */
 function mini(nome, vs, fmt){
+  // muitos anos: sem número em cada coluna (fica no tooltip); o valor do ano escolhido vai no topo
   const ok = vs.filter(([, v]) => v != null).map(([, v]) => v), lo = Math.min(0, ...ok), hi = Math.max(0, ...ok), alt = hi - lo || 1, y = v => (v - lo) / alt * 100;
-  return `<div class="mini"><h3>${nome}</h3><div class="mg">${lo < 0 ? `<div class="zero" style="bottom:${y(0)}%"></div>` : ''}${vs.map(([a, v]) => v == null
-      ? `<button class="mb" data-ano="${a}" ${dica(a, nome + ': sem dado')}><span style="bottom:${y(0)}%">–</span></button>`
-      : `<button class="mb${a === ANO ? ' sel' : ''}" data-ano="${a}" ${dica(a, nome + ': ' + fmt(v))}><i style="bottom:${y(Math.min(v, 0))}%;height:max(2px,${Math.abs(v) / alt * 100}%)"></i>
-        <span style="bottom:calc(${y(Math.max(v, 0))}% + 3px)">${fmt(v)}</span></button>`).join('')}</div>
-    <div class="me">${vs.map(([a]) => `<span${a === ANO ? ' class="sel"' : ''}>${a}</span>`).join('')}</div></div>`;
+  const sel = (vs.find(([a]) => a === ANO) || [])[1], curto = a => vs.length > 6 ? "'" + a.slice(2) : a;
+  return `<div class="mini"><h3>${nome}</h3><div class="v">${sel == null ? '–' : fmt(sel)} <small>em ${ANO}</small></div>
+    <div class="mg">${lo < 0 ? `<div class="zero" style="bottom:${y(0)}%"></div>` : ''}${vs.map(([a, v]) =>
+      `<button class="mb${a === ANO ? ' sel' : ''}" data-ano="${a}" ${dica(a, nome + ': ' + (v == null ? 'sem dado' : fmt(v)))}>${v == null ? '' : `<i style="bottom:${y(Math.min(v, 0))}%;height:max(2px,${Math.abs(v) / alt * 100}%)"></i>`}</button>`).join('')}</div>
+    <div class="me">${vs.map(([a]) => `<span${a === ANO ? ' class="sel"' : ''}>${curto(a)}</span>`).join('')}</div></div>`;
 }
 
 function recorrentes(i){
