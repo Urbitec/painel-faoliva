@@ -117,7 +117,7 @@ const ABAS = { geral:'Visão geral', forn:'Fornecedores', lanc:'Lançamentos' };
 const TIPOS = { S:'Software', H:'Hardware' };
 
 let D = [], IGP = 0, INI = '', FIM = '', ANOS = [];
-let aba = 'geral', ordem = 'total', limite = 100;
+let aba = 'geral', ordem = 'total', limite = 100, buscaForn = '';
 const F = { ano:null, mes:'', tipo:'', emp:'', moeda:'igp', forn:'', prod:'', busca:'', vencer:false };   // ano: '' = todos, null = ainda não escolhido
 
 /* ---------- dados (guardados no servidor) ---------- */
@@ -274,14 +274,16 @@ function telaForn(){
   (ant || []).forEach(r => { de(r.forn).ant += val(r); });
   const ops = [['total', 'Maior gasto'], ['nome', 'Nome'], ['ult', 'Compra mais recente'], ...(ant ? [['dif', 'Maior aumento']] : [])];
   const cmp = { total:(a, b) => b.total - a.total, nome:(a, b) => a.nome.localeCompare(b.nome), ult:(a, b) => b.ult.localeCompare(a.ult), dif:(a, b) => (b.total - b.ant) - (a.total - a.ant) };
-  const ls = Object.values(g).sort(cmp[ordem]);
+  const ps = limpo(buscaForn).split(/\s+/).filter(Boolean), ls = Object.values(g).filter(x => ps.every(p => limpo(x.nome).includes(p))).sort(cmp[ordem]);
+  const tot = ls.reduce((s, x) => s + x.total, 0), totAnt = ls.reduce((s, x) => s + x.ant, 0);
   const cel = v => `<td class="r">${v ? tab(v) : '<span class="muted">–</span>'}</td>`;
   const dif = d => Math.abs(d) < .05 ? '' : `<span class="${d > 0 ? 'sobe' : 'desce'}">${d > 0 ? '+' : '−'}${tab(Math.abs(d))}</span>`;
-  return `<section class="card" style="margin-top:16px"><div class="barra"><div><h2>${num(ls.length)} fornecedores · ${rotulo()}</h2><p class="sub" style="margin:2px 0 0">${F.moeda === 'igp' ? 'Em IGP' : 'Em R$'}. Clique no nome para ver os lançamentos.</p></div>
+  return `<section class="card" style="margin-top:16px"><div class="barra"><div><h2>${num(ls.length)} ${ls.length === 1 ? 'fornecedor' : 'fornecedores'} · ${rotulo()}</h2><p class="sub" style="margin:2px 0 0">${F.moeda === 'igp' ? 'Em IGP' : 'Em R$'}. Clique no nome para ver os lançamentos.</p></div>
+    <input class="campo" id="buscaForn" type="search" aria-label="Buscar fornecedor" placeholder="Buscar fornecedor…" value="${esc(buscaForn)}">
     <label class="fim">Ordenar por <select data-ordem>${ops.map(([v, n]) => `<option value="${v}"${v === ordem ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
     <div class="rol"><table><thead><tr><th>Fornecedor</th>${cols.map(c => `<th class="r">${porMes ? MES[c - 1] : c}</th>`).join('')}<th class="r">Total</th>${ant ? `<th class="r">vs. ${F.ano - 1}</th>` : ''}<th class="r">Última emissão</th></tr></thead>
     <tbody>${ls.map(x => `<tr><td class="nome"><button class="lk" data-ver="${esc(x.nome)}" title="${esc(x.nome)}">${esc(x.nome)}</button></td>${cols.map(c => cel(x.c[c])).join('')}<td class="r"><b>${tab(x.total)}</b></td>${ant ? `<td class="r">${dif(x.total - x.ant)}</td>` : ''}<td class="r">${x.ult ? dbr(x.ult) : '<span class="muted">sem compra</span>'}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td>Total</td>${cols.map(c => cel(ls.reduce((s, x) => s + (x.c[c] || 0), 0))).join('')}<td class="r">${tab(soma(l))}</td>${ant ? `<td class="r">${dif(soma(l) - soma(ant))}</td>` : ''}<td></td></tr></tfoot></table></div></section>`;
+    <tfoot><tr><td>Total</td>${cols.map(c => cel(ls.reduce((s, x) => s + (x.c[c] || 0), 0))).join('')}<td class="r">${tab(tot)}</td>${ant ? `<td class="r">${dif(tot - totAnt)}</td>` : ''}<td></td></tr></tfoot></table></div>${ls.length ? '' : '<p class="vazio">Nenhum fornecedor com esse nome neste filtro.</p>'}</section>`;
 }
 
 /* ---------- lançamentos ---------- */
@@ -333,6 +335,7 @@ document.addEventListener('change', e => { const t = e.target;
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'busca') { F.busca = e.target.value; limite = 100; $('lista').innerHTML = lista(); }
+  else if (e.target.id === 'buscaForn') { buscaForn = e.target.value; $('tela').innerHTML = telaForn(); const b = $('buscaForn'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
 });
 function mostrarDica(el, x, y){
   const c = $('dica'); if (!el) { c.classList.add('hidden'); return; }
