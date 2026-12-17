@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Indicadores de TI | F A Oliva</title>
-<meta name="description" content="TI sobre a receita, crescimento real do gasto, peso do software, dependência de fornecedores, gasto recorrente e notas lançadas depois do vencimento.">
+<meta name="description" content="TI sobre a receita, crescimento real do gasto, peso do software, dependência de fornecedores, e gasto recorrente.">
 <link rel="stylesheet" href="/static/base.css">
 <style>
 :root{--sw:#D2003F;--hw:#2F6FD0}
@@ -55,7 +55,7 @@ tr.sel td{background:var(--soft);font-weight:700}
 .ant{position:absolute;left:50%;transform:translateX(-50%);width:min(36px,88%);border-top:2px solid var(--ink)}
 .eixo{display:flex;margin:6px 0 16px 52px}
 .eixo span{flex:1;min-width:0;text-align:center;font-size:12px;color:var(--muted)}
-.minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:14px}
 .mini{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .mini .v{font-size:20px;font-weight:800;margin-top:2px;white-space:nowrap}.mini .v small{font-size:12px;font-weight:600;color:var(--muted)}
 .mini h3{font-size:12.5px;font-weight:700;color:var(--muted)}
@@ -107,7 +107,7 @@ async function carregar(){
     const [n, rec] = await Promise.all([pedir('readonly', s => s.get('notas')), pedir('readonly', s => s.get('receita'))]);
     if (!n) return avisar('Ainda não há dados. A TI precisa rodar a importação no servidor (python -m app.ti).');
     const c = Object.fromEntries(n.campos.map((k, i) => [k, i]));
-    D = Object.values(n.linhas).map(l => ({ e:l[c.emissao], l:l[c.lancamento], v:l[c.vencimento], nf:l[c.nf], forn:l[c.fornecedor],
+    D = Object.values(n.linhas).map(l => ({ e:l[c.emissao], forn:l[c.fornecedor],
       t:l[c.tipo] === 'Hardware' ? 'H' : 'S', igp:l[c.igp] }));
     REC = rec || {};
     INI = D.reduce((m, r) => r.e < m ? r.e : m, '9'); FIM = D.reduce((m, r) => r.e > m ? r.e : m, '');
@@ -146,17 +146,14 @@ function ind(a){
   // meses do ano que a base cobre (o 1º ano e o atual podem estar incompletos)
   const i = a + '-01' > INI.slice(0, 7) ? a + '-01' : INI.slice(0, 7), f = a + '-12' < FIM.slice(0, 7) ? a + '-12' : FIM.slice(0, 7);
   const meses = (f.slice(0, 4) - i.slice(0, 4)) * 12 + (f.slice(5) - i.slice(5)) + 1, corte = Math.max(2, Math.ceil(meses / 2));
-  const g = {}, notas = {};
-  l.forEach(r => { const x = g[r.forn] = g[r.forn] || { nome:r.forn, v:0, m:new Set() }; x.v += r.igp; x.m.add(r.e.slice(5, 7));
-    // vencimento antes da emissão é data errada no MEGA: fica fora do indicador de prazo
-    if (r.v >= r.e) notas[r.forn + '|' + r.nf] = notas[r.forn + '|' + r.nf] || { atraso:r.l > r.v, dias:(new Date(r.l) - new Date(r.e)) / 864e5 }; });
-  const fs = Object.values(g).sort((x, y) => y.v - x.v), recs = fs.filter(x => x.m.size >= corte), ns = Object.values(notas);
+  const g = {};
+  l.forEach(r => { const x = g[r.forn] = g[r.forn] || { nome:r.forn, v:0, m:new Set() }; x.v += r.igp; x.m.add(r.e.slice(5, 7)); });
+  const fs = Object.values(g).sort((x, y) => y.v - x.v), recs = fs.filter(x => x.m.size >= corte);
   // crescimento: contra o mesmo período do ano anterior, e só se a base tem o ano anterior inteiro
   const pa = String(a - 1), ate = a === ANOS[0] ? FIM.slice(5) : '12-31';
   const ant = INI.slice(0, 7) <= pa + '-01' ? soma(D.filter(r => r.e.startsWith(pa) && r.e.slice(5) <= ate)) : 0;
   return { tot, meses, corte, recs, ativos:fs.length, sw:soma(l.filter(r => r.t === 'S')) / tot, cresc:ant > 0 ? tot / ant - 1 : null,
-    top5:soma(fs.slice(0, 5), x => x.v) / tot, rec:soma(recs, x => x.v) / tot, ix:indice(a),
-    atraso:ns.length ? ns.filter(n => n.atraso).length / ns.length : null, dias:ns.length ? soma(ns, n => n.dias) / ns.length : null };
+    top5:soma(fs.slice(0, 5), x => x.v) / tot, rec:soma(recs, x => x.v) / tot, ix:indice(a) };
 }
 /* diferença em pontos percentuais contra o ano anterior; ruim: true = subir é ruim, null = sem juízo */
 function pp(v, a, ruim, d = 1){
@@ -190,7 +187,6 @@ function desenhar(){
     ${kpi('Peso do software', pct(i.sw), meio('do gasto de TI', pp(i.sw, p && p.sw, null)))}
     ${kpi('5 maiores fornecedores', pct(i.top5), meio(`${i.ativos} fornecedores no ano`, pp(i.top5, p && p.top5, true)))}
     ${kpi('Gasto recorrente', pct(i.rec), meio(`${i.recs.length} fornecedores cobrando em ${i.corte}+ meses`, pp(i.rec, p && p.rec, null)))}
-    ${kpi('Lançadas depois do vencimento', i.atraso == null ? '–' : pct(i.atraso), i.dias == null ? '' : meio(`${num(i.dias)} dias, em média, da emissão ao lançamento`, pp(i.atraso, p && p.atraso, true)))}
   </div>
   ${telaRec()}
   ${historico()}
@@ -230,15 +226,14 @@ function historico(){
   return `<section class="card" style="margin-top:16px"><h2>Ano a ano</h2><p class="sub">Os mesmos indicadores em todos os anos da base; ${ANO} em destaque. ${ANOS[0]} vai até ${dbr(FIM).slice(0, 5)}. Clique numa coluna para ver o ano.</p>
     <div class="minis">${MINIS.map(([nome, f, fmt]) => mini(nome, ls.map(([a, x]) => [a, f(x)]).reverse(), fmt)).join('')}</div>
     <details><summary>Ver em tabela</summary>
-    <div class="rol"><table><thead><tr><th>Ano</th><th class="r">Gasto TI (IGP)</th><th class="r">Crescimento real</th><th class="r">TI / receita</th><th class="r">Software</th><th class="r">5 maiores fornec.</th><th class="r">Fornecedores</th><th class="r">Recorrente</th><th class="r">Lançadas após venc.</th></tr></thead>
+    <div class="rol"><table><thead><tr><th>Ano</th><th class="r">Gasto TI (IGP)</th><th class="r">Crescimento real</th><th class="r">TI / receita</th><th class="r">Software</th><th class="r">5 maiores fornec.</th><th class="r">Fornecedores</th><th class="r">Recorrente</th></tr></thead>
     <tbody>${ls.map(([a, x]) => `<tr${a === ANO ? ' class="sel"' : ''}><td>${a}</td><td class="r">${num(x.tot)}</td>${cel(x.cresc, v => `<span class="${v > 0 ? 'sobe' : 'desce'}">${sinal(v)}</span>`)}${cel(x.ix && x.ix.p, v => pct(v, 2))}
-      ${cel(x.sw, pct)}${cel(x.top5, pct)}<td class="r">${x.ativos}</td>${cel(x.rec, pct)}${cel(x.atraso, pct)}</tr>`).join('')}</tbody></table></div></details>
+      ${cel(x.sw, pct)}${cel(x.top5, pct)}<td class="r">${x.ativos}</td>${cel(x.rec, pct)}</tr>`).join('')}</tbody></table></div></details>
     <div class="como">
       <div><b>TI sobre a receita</b>: gasto de TI ÷ receita bruta, só nos meses com receita informada.</div>
       <div><b>Crescimento real</b>: gasto em IGP contra o mesmo período do ano anterior. Como o IGP tira a inflação, é aumento de fato.</div>
       <div><b>5 maiores fornecedores</b>: quanto do gasto está nos 5 fornecedores que mais receberam. Quanto maior, maior a dependência.</div>
       <div><b>Recorrente</b>: parte do gasto com fornecedores que cobraram em pelo menos metade dos meses do ano (licenças, contratos, serviços mensais).</div>
-      <div><b>Lançadas após o vencimento</b>: notas que entraram no MEGA depois da data de vencimento.</div>
     </div></section>`;
 }
 
@@ -249,7 +244,6 @@ const MINIS = [
   ['Peso do software', x => x.sw, v => pct(v)],
   ['5 maiores fornecedores', x => x.top5, v => pct(v)],
   ['Gasto recorrente', x => x.rec, v => pct(v)],
-  ['Lançadas depois do vencimento', x => x.atraso, v => pct(v)],
 ];
 /* colunas por ano; aceita negativo (crescimento) com a linha do zero no lugar certo */
 function mini(nome, vs, fmt){
