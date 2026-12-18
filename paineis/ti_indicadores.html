@@ -40,7 +40,7 @@ tr.sel td{background:var(--soft);font-weight:700}
 .como{font-size:12.5px;color:var(--ink-2);line-height:1.6;margin-top:14px;display:grid;gap:4px}
 .como b{color:var(--ink)}
 .vazio{color:var(--muted);font-size:13px;padding:14px 0}
-:root{--ti:#6C5BA7;--ti-2:#C9C2E3}
+:root{--ti:#6C5BA7}
 .leg{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin-bottom:10px}
 .leg span{display:flex;align-items:center;gap:6px}
 .leg .q{width:10px;height:10px;border-radius:3px;background:var(--ti)}
@@ -57,7 +57,10 @@ tr.sel td{background:var(--soft);font-weight:700}
 .media span{position:absolute;right:0;bottom:3px;font-size:11.5px;font-weight:700;background:rgba(255,255,255,.85);padding:0 4px;border-radius:4px;white-space:nowrap}
 .cols.tem .col:not(.on) .b{opacity:.3}
 .col .b{display:flex;flex-direction:column-reverse;overflow:hidden}
-.col .b i{display:block;flex:none}.col .b .H{background:var(--hw)}.col .b .S{background:var(--sw)}
+.col .b i{display:block;flex:none}.col .b .up,.leg .q.up{background:color-mix(in srgb,var(--red-d) 75%,#fff)}.col .b .dn,.leg .q.dn{background:color-mix(in srgb,var(--ok) 75%,#fff)}
+.col .b.neg{border-radius:0 0 4px 4px}.col.on{background:rgba(31,36,43,.04)}
+.gl.z{border-top-color:var(--line-2)}
+.vl.neg{margin:3px 0 0}.col .b .H{background:var(--hw)}.col .b .S{background:var(--sw)}
 .eixo span.on{color:var(--ink);font-weight:800}
 .th{font-size:13px;font-weight:800;margin-bottom:8px}
 .lin{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1}
@@ -81,18 +84,6 @@ tr.sel td{background:var(--soft);font-weight:700}
 .ant{position:absolute;left:50%;transform:translateX(-50%);width:min(36px,88%);border-top:2px solid var(--ink)}
 .eixo{display:flex;margin:6px 0 16px 52px}
 .eixo span{flex:1;min-width:0;text-align:center;font-size:12px;color:var(--muted)}
-.minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:14px}
-.mini{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.mini .v{font-size:20px;font-weight:800;margin-top:2px;white-space:nowrap}.mini .v small{font-size:12px;font-weight:600;color:var(--muted)}
-.mini h3{font-size:12.5px;font-weight:700;color:var(--muted)}
-.mg{position:relative;height:90px;margin-top:10px;display:flex}
-.mg .zero{position:absolute;left:0;right:0;border-top:1px solid var(--line-2)}
-.mb{flex:1;min-width:0;position:relative;background:none;border:0;padding:0;border-radius:6px}
-.mb:hover{background:rgba(31,36,43,.05)}
-.mb i{position:absolute;left:50%;transform:translateX(-50%);width:min(22px,64%);background:var(--ti-2);border-radius:4px}
-.mb.sel i{background:var(--ti)}
-.me{display:flex;margin-top:6px}.me span{flex:1;min-width:0;text-align:center;font-size:11px;color:var(--muted)}
-.me span.sel{color:var(--ink);font-weight:800}
 details{margin-top:14px}summary{font-size:12.5px;font-weight:700;color:var(--ink-2);cursor:pointer}
 .barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .barra .campo{flex:1;min-width:220px;max-width:460px;font-size:13px}
@@ -249,63 +240,60 @@ function telaRec(){
     <div class="duas">${tipo('H', 'Hardware')}${tipo('S', 'Software')}</div>
     <div class="leg baixo"><span><i class="tr"></i>Mesmo mês de ${pa}</span>${MS.size ? '<span><i class="md"></i>Média dos meses escolhidos</span>' : ''}</div></section>`;
 }
-/* 12 colunas (partes empilhadas, valor em cima se fmtV); ant = marca do mesmo mês do ano anterior; media = [valor, rótulo] da linha tracejada;
-   linhas = [{cor, forte, vals[12]}] desenhadas por cima, com o último valor escrito no fim */
-function grafMes(cols, fmtEixo, media, linhas = [], fmtV){
-  const max = Math.max(...cols.flatMap(c => [soma(c.ps, p => p[1]), c.ant || 0]), ...linhas.flatMap(l => l.vals.map(x => x || 0)));
-  if (!(max > 0)) return '<p class="vazio">Sem valores neste ano.</p>';
-  const { passo, n, topo } = escala(max), h = x => x / topo * 100, cx = i => (i + .5) / 12 * 100;
-  const svg = linhas.map(l => { const seg = [[]];   // mês sem valor quebra a linha
-    l.vals.forEach((x, i) => x == null ? seg.push([]) : seg[seg.length - 1].push(`${(i + .5) * 100},${100 - h(x)}`));
-    return seg.filter(s => s.length > 1).map(s => `<polyline points="${s.join(' ')}" stroke="${l.cor}" stroke-width="${l.forte ? 3 : 2}"/>`).join(''); }).join('');
-  const pts = linhas.map(l => l.vals.map((x, i) => x == null ? '' : `<i class="pt${l.forte ? ' g' : ''}" style="left:${cx(i)}%;bottom:${h(x)}%;background:${l.cor}"></i>`).join('')).join('');
-  // valor no fim de cada linha; anos que terminam perto um do outro são afastados para os números não se encobrirem
-  const fins = linhas.map(l => { const u = l.vals.map(x => x != null).lastIndexOf(true); return u < 0 ? null : { u, y:h(l.vals[u]), l }; }).filter(Boolean).sort((a, b) => a.y - b.y);
+/* gráfico de colunas: partes empilhadas, valor em cima se fmtV, negativo desce da linha do zero; ant = marca do ano anterior;
+   media = [valor, rótulo] da linha tracejada; linhas = [{cor, forte, vals}] por cima, com o último valor escrito no fim;
+   eixo = uma entrada por coluna (padrão: os 12 meses, que se escolhem para a média) */
+function grafMes(cols, fmtEixo, media, linhas = [], fmtV, eixo = MM.map((k, i) => ({ at:`data-mes="${k}" aria-pressed="${MS.has(k)}"`, rot:MES[i], on:MS.has(k) }))){
+  const tot = c => soma(c.ps, p => p[1]), vs = [...cols.flatMap(c => [tot(c), c.ant || 0]), ...linhas.flatMap(l => l.vals.map(x => x || 0))];
+  const hi = Math.max(0, ...vs), lo = Math.min(0, ...vs);
+  if (!(hi - lo > 0)) return '<p class="vazio">Sem valores.</p>';
+  const { passo } = escala(hi - lo), nb = Math.ceil(-lo / passo - 1e-9), N = nb + Math.ceil(hi / passo - 1e-9), topo = N * passo;
+  const y = v => (v + nb * passo) / topo * 100, h = v => Math.abs(v) / topo * 100, n = eixo.length, cx = i => (i + .5) / n * 100;
+  const svg = linhas.map(l => { const seg = [[]];   // coluna sem valor quebra a linha
+    l.vals.forEach((x, i) => x == null ? seg.push([]) : seg[seg.length - 1].push(`${(i + .5) * 100},${100 - y(x)}`));
+    return seg.filter(s => s.length > 1).map(s => `<polyline points="${s.join(' ')}" style="stroke:${l.cor}" stroke-width="${l.forte ? 3 : 2}"/>`).join(''); }).join('');
+  const pts = linhas.map(l => l.vals.map((x, i) => x == null ? '' : `<i class="pt${l.forte ? ' g' : ''}" style="left:${cx(i)}%;bottom:${y(x)}%;background:${l.cor}"></i>`).join('')).join('');
+  // valor no fim de cada linha; linhas que terminam perto uma da outra são afastadas para os números não se encobrirem
+  const fins = linhas.map(l => { const u = l.vals.map(x => x != null).lastIndexOf(true); return u < 0 ? null : { u, y:y(l.vals[u]), l }; }).filter(Boolean).sort((a, b) => a.y - b.y);
   fins.forEach((f, i) => { if (i && f.y - fins[i - 1].y < 8) f.y = fins[i - 1].y + 8; });
   const rot = fins.map(f => `<b class="fimv" style="left:${cx(f.u)}%;bottom:${f.y}%;color:${f.l.cor}">${fmtV(f.l.vals[f.u])}</b>`).join('');
-  return `<div class="graf">${Array.from({ length:n + 1 }, (_, i) => `<div class="gl" style="bottom:${i / n * 100}%"><span>${fmtEixo(i * passo)}</span></div>`).join('')}
-    <div class="cols${MS.size ? ' tem' : ''}">${cols.map((c, i) => { const t = soma(c.ps, p => p[1]);
-      return `<button class="col${MS.has(MM[i]) ? ' on' : ''}" data-mes="${MM[i]}" aria-pressed="${MS.has(MM[i])}" ${dica(...c.dica)}>${t > 0
-        ? `<i class="b" style="height:${h(t)}%">${c.ps.map(([k, x]) => `<i class="${k}" style="height:${x / t * 100}%"></i>`).join('')}</i>${fmtV ? `<b class="vl" style="bottom:${c.ant > t && h(c.ant - t) < 10 ? h(c.ant) : h(t)}%">${fmtV(t)}</b>` : ''}` : ''}${c.ant ? `<span class="ant" style="bottom:${h(c.ant)}%"></span>` : ''}</button>`; }).join('')}</div>
-    ${linhas.length ? `<svg class="lin" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>${pts}${rot}` : ''}
-    ${media ? `<div class="media" style="bottom:${h(media[0])}%"><span>${media[1]}</span></div>` : ''}</div>
-    <div class="eixo">${MES.map((m, i) => `<span${MS.has(MM[i]) ? ' class="on"' : ''}>${m}</span>`).join('')}</div>`;
+  return `<div class="graf">${Array.from({ length:N + 1 }, (_, i) => `<div class="gl${nb && i === nb ? ' z' : ''}" style="bottom:${i / N * 100}%"><span>${fmtEixo((i - nb) * passo)}</span></div>`).join('')}
+    <div class="cols${eixo.some(e => e.on) ? ' tem' : ''}">${cols.map((c, i) => { const t = tot(c), e = eixo[i];
+      return `<button class="col${e.on ? ' on' : ''}" ${e.at} ${dica(...c.dica)}>${t
+        ? `<i class="b${t < 0 ? ' neg' : ''}" style="bottom:${y(Math.min(t, 0))}%;height:${h(t)}%">${c.ps.map(([k, x]) => `<i class="${k}" style="height:${x / t * 100}%"></i>`).join('')}</i>${!fmtV ? ''
+          : t < 0 ? `<b class="vl neg" style="top:${100 - y(t)}%">${fmtV(t)}</b>`   // o tracinho do ano anterior encostado na coluna empurra o valor para cima dele
+          : `<b class="vl" style="bottom:${c.ant > t && h(c.ant - t) < 10 ? y(c.ant) : y(t)}%">${fmtV(t)}</b>`}` : ''}${c.ant ? `<span class="ant" style="bottom:${y(c.ant)}%"></span>` : ''}</button>`; }).join('')}</div>
+    ${linhas.length ? `<svg class="lin" viewBox="0 0 ${n * 100} 100" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>${pts}${rot}` : ''}
+    ${media ? `<div class="media" style="bottom:${y(media[0])}%"><span>${media[1]}</span></div>` : ''}</div>
+    <div class="eixo">${eixo.map(e => `<span${e.on ? ' class="on"' : ''}>${e.rot}</span>`).join('')}</div>`;
 }
 
+/* ano a ano: gasto (hardware + software), crescimento real e os percentuais em linhas; clicar numa coluna troca o ano */
 function historico(){
-  const ls = ANOS.map(a => [a, ind(a)]).filter(x => x[1]);
-  return `<section class="card" style="margin-top:16px"><h2>Ano a ano</h2><p class="sub">Os mesmos indicadores em todos os anos da base; ${ANO} em destaque. ${ANOS[0]} vai até ${dbr(FIM).slice(0, 5)}. Clique numa coluna para ver o ano.</p>
-    <div class="minis">${MINIS.map(([nome, f, fmt]) => mini(nome, ls.map(([a, x]) => [a, f(x)]).reverse(), fmt)).join('')}</div>
+  const ls = ANOS.map(a => [a, ind(a)]).filter(x => x[1]).reverse(), curto = a => ls.length > 6 ? "'" + a.slice(2) : a;
+  const eixo = ls.map(([a]) => ({ at:`data-ano="${a}"`, rot:curto(a), on:a === ANO })), H = x => x.tot * (1 - x.sw), S = x => x.tot * x.sw;
+  const L = [['Peso do software', 'var(--sw)', x => x.sw], ['5 maiores fornecedores', '#3B5B8C', x => x.top5], ['Gasto recorrente', '#E8A33D', x => x.rec]];
+  const gasto = grafMes(ls.map(([a, x]) => ({ ps:[['H', H(x)], ['S', S(x)]], dica:[a, `Gasto de TI: ${num(x.tot)}`,
+    `Hardware: ${num(H(x))} (${pct(1 - x.sw)}) · software: ${num(S(x))} (${pct(x.sw)})`, ...(x.ix ? [`TI / receita: ${pct(x.ix.p, 2)}`] : [])] })), num, null, [], num, eixo);
+  const cresc = grafMes(ls.map(([a, x]) => ({ ps:x.cresc == null ? [] : [[x.cresc > 0 ? 'up' : 'dn', x.cresc]],
+    dica:[a, x.cresc == null ? 'Sem o ano anterior completo na base' : `Crescimento real: ${sinal(x.cresc)}`] })), pctEixo, null, [], sinal, eixo);
+  const perc = grafMes(ls.map(([a, x]) => ({ ps:[], dica:[a, ...L.map(([nome, , f]) => `${nome}: ${pct(f(x))}`)] })), pctEixo, null,
+    L.map(([, cor, f]) => ({ cor, vals:ls.map(([, x]) => f(x)) })), v => pct(v), eixo);
+  return `<section class="card" style="margin-top:16px"><h2>Ano a ano</h2><p class="sub">Todos os anos da base; ${ANO} em destaque. ${ANOS[0]} vai até ${dbr(FIM).slice(0, 5)}. Clique numa coluna para ver o ano.</p>
+    <div class="duas"><div><h3>Gasto de TI por ano (IGP)</h3>${gasto}<div class="leg baixo"><span><i class="q H"></i>Hardware</span><span><i class="q S"></i>Software</span></div></div>
+      <div><h3>Crescimento real do gasto</h3>${cresc}<div class="leg baixo"><span><i class="q up"></i>Gastou mais</span><span><i class="q dn"></i>Gastou menos</span></div></div></div>
+    <h3 class="th" style="margin-top:22px">Percentuais por ano</h3>${perc}
+    <div class="leg baixo">${L.map(([nome, cor]) => `<span><i class="q" style="background:${cor}"></i>${nome}</span>`).join('')}</div>
     <details><summary>Ver em tabela</summary>
     <div class="rol"><table><thead><tr><th>Ano</th><th class="r">Gasto TI (IGP)</th><th class="r">Crescimento real</th><th class="r">TI / receita</th><th class="r">Software</th><th class="r">Hardware</th><th class="r">5 maiores fornec.</th><th class="r">Fornecedores</th><th class="r">Recorrente</th></tr></thead>
-    <tbody>${ls.map(([a, x]) => `<tr${a === ANO ? ' class="sel"' : ''}><td>${a}</td><td class="r">${num(x.tot)}</td>${cel(x.cresc, v => `<span class="${v > 0 ? 'sobe' : 'desce'}">${sinal(v)}</span>`)}${cel(x.ix && x.ix.p, v => pct(v, 2))}
+    <tbody>${ls.slice().reverse().map(([a, x]) => `<tr${a === ANO ? ' class="sel"' : ''}><td>${a}</td><td class="r">${num(x.tot)}</td>${cel(x.cresc, v => `<span class="${v > 0 ? 'sobe' : 'desce'}">${sinal(v)}</span>`)}${cel(x.ix && x.ix.p, v => pct(v, 2))}
       ${cel(x.sw, pct)}${cel(1 - x.sw, pct)}${cel(x.top5, pct)}<td class="r">${x.ativos}</td>${cel(x.rec, pct)}</tr>`).join('')}</tbody></table></div></details>
     <div class="como">
-      <div><b>TI sobre a receita</b>: gasto de TI ÷ receita bruta, só nos meses com receita informada.</div>
+      <div><b>TI sobre a receita</b>: gasto de TI ÷ receita bruta, só nos meses com receita informada (passe o mouse no gasto do ano).</div>
       <div><b>Crescimento real</b>: gasto em IGP contra o mesmo período do ano anterior. Como o IGP tira a inflação, é aumento de fato.</div>
       <div><b>5 maiores fornecedores</b>: quanto do gasto está nos 5 fornecedores que mais receberam. Quanto maior, maior a dependência.</div>
       <div><b>Recorrente</b>: parte do gasto com fornecedores que cobraram em pelo menos metade dos meses do ano (licenças, contratos, serviços mensais).</div>
     </div></section>`;
-}
-
-const MINIS = [
-  ['Gasto de TI (IGP)', x => x.tot, v => num(v)],
-  ['Crescimento real', x => x.cresc, sinal],
-  ['TI sobre a receita', x => x.ix && x.ix.p, v => pct(v, 2)],
-  ['Peso do software', x => x.sw, v => pct(v)],
-  ['Peso do hardware', x => 1 - x.sw, v => pct(v)],
-  ['5 maiores fornecedores', x => x.top5, v => pct(v)],
-  ['Gasto recorrente', x => x.rec, v => pct(v)],
-];
-/* colunas por ano; aceita negativo (crescimento) com a linha do zero no lugar certo */
-function mini(nome, vs, fmt){
-  // muitos anos: sem número em cada coluna (fica no tooltip); o valor do ano escolhido vai no topo
-  const ok = vs.filter(([, v]) => v != null).map(([, v]) => v), lo = Math.min(0, ...ok), hi = Math.max(0, ...ok), alt = hi - lo || 1, y = v => (v - lo) / alt * 100;
-  const sel = (vs.find(([a]) => a === ANO) || [])[1], curto = a => vs.length > 6 ? "'" + a.slice(2) : a;
-  return `<div class="mini"><h3>${nome}</h3><div class="v">${sel == null ? '–' : fmt(sel)} <small>em ${ANO}</small></div>
-    <div class="mg">${lo < 0 ? `<div class="zero" style="bottom:${y(0)}%"></div>` : ''}${vs.map(([a, v]) =>
-      `<button class="mb${a === ANO ? ' sel' : ''}" data-ano="${a}" ${dica(a, nome + ': ' + (v == null ? 'sem dado' : fmt(v)))}>${v == null ? '' : `<i style="bottom:${y(Math.min(v, 0))}%;height:max(2px,${Math.abs(v) / alt * 100}%)"></i>`}</button>`).join('')}</div>
-    <div class="me">${vs.map(([a]) => `<span${a === ANO ? ' class="sel"' : ''}>${curto(a)}</span>`).join('')}</div></div>`;
 }
 
 function recorrentes(i){
