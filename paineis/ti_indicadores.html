@@ -51,7 +51,7 @@ tr.sel td{background:var(--soft);font-weight:700}
 .meses button{border:1px solid var(--line-2);background:#fff;border-radius:999px;padding:4px 11px;font-size:12.5px;color:var(--ink-2);cursor:pointer}
 .meses button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700}
 .duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:8px 28px;margin-top:6px}
-.duas h3{font-size:13px;font-weight:800;margin-bottom:8px}
+.duas h3{font-size:13px;font-weight:800;margin-bottom:24px}
 .duas .graf{height:170px}
 .media{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);z-index:2;pointer-events:none}
 .media span{position:absolute;right:0;bottom:3px;font-size:11.5px;font-weight:700;background:rgba(255,255,255,.85);padding:0 4px;border-radius:4px;white-space:nowrap}
@@ -59,6 +59,18 @@ tr.sel td{background:var(--soft);font-weight:700}
 .col .b{display:flex;flex-direction:column-reverse;overflow:hidden}
 .col .b i{display:block;flex:none}.col .b .H{background:var(--hw)}.col .b .S{background:var(--sw)}
 .eixo span.on{color:var(--ink);font-weight:800}
+.th{font-size:13px;font-weight:800;margin-bottom:8px}
+.lin{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1}
+.lin polyline{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.pt{position:absolute;width:7px;height:7px;border-radius:50%;transform:translate(-50%,50%);box-shadow:0 0 0 1.5px #fff;pointer-events:none;z-index:1}
+.pt.g{width:9px;height:9px}
+.fimv{position:absolute;transform:translate(10px,50%);font-size:11.5px;font-weight:800;pointer-events:none;z-index:1;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff}
+.vl{position:absolute;left:50%;transform:translateX(-50%);margin-bottom:3px;font-size:11px;font-weight:700;color:var(--ink-2);white-space:nowrap}
+.anosl{display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:center;margin:-6px 0 18px}
+.anosl button{display:flex;align-items:center;gap:6px;border:0;background:none;font-size:12.5px;color:var(--ink-2);cursor:pointer;padding:3px 4px;border-radius:6px}
+.anosl button i{width:12px;height:12px;border-radius:3px}
+.anosl button[aria-pressed="false"]{opacity:.4;text-decoration:line-through}
+.leg.baixo{justify-content:center;margin:4px 0 0}
 .graf{position:relative;height:230px;margin-left:52px}
 .gl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
 .gl span{position:absolute;right:100%;top:-9px;margin-right:8px;font-size:11.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -108,7 +120,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp
 const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const MM = MES.map((m, i) => String(i + 1).padStart(2, '0'));
 
-let D = [], REC = {}, INI = '', FIM = '', ANOS = [], ANO = null, busca = '', MS = new Set();   // MS: meses escolhidos no TI × Receita
+let D = [], REC = {}, INI = '', FIM = '', ANOS = [], ANO = null, busca = '', MS = new Set(), AL = null;   // TI × Receita: MS = meses escolhidos, AL = anos nas linhas (null = ano escolhido e o anterior)
 
 /* ---------- dados: mesma base do painel Custos de TI (banco faoliva-ti) ---------- */
 const abrir = () => new Promise((ok, erro) => { const r = indexedDB.open('faoliva-ti', 1);
@@ -208,39 +220,54 @@ function desenhar(){
   <div id="recs">${recorrentes(i)}</div>`;
 }
 
-/* TI × receita mês a mês, hardware e software nas cores do painel Custos de TI; os meses escolhidos (MS) ganham a linha da média */
+/* TI × receita: uma linha por ano escolhido (AL) no de cima; hardware e software em colunas; os meses escolhidos (MS) ganham a linha da média */
+const COR = ['#3B5B8C', '#E8A33D', '#6E9F5A', '#8FB3DB', '#C0504D', '#8E7CC3', '#4F9C9C', '#B07AA1'];
 function telaRec(){
   const g = {}, pa = String(ANO - 1), ms = MM.filter(k => MS.has(k));
   D.forEach(r => { const x = g[r.e.slice(0, 7)] = g[r.e.slice(0, 7)] || { H:0, S:0 }; x[r.t] += r.igp; });
   const v = (a, k) => g[a + '-' + k] || { H:0, S:0 };
   // mesma conta de indice(): só mês com receita informada
-  const ix = (a, k) => { const r = receita(a, k), x = v(a, k); return r ? { H:x.H / r, S:x.S / r, p:(x.H + x.S) / r, ti:x.H + x.S, rec:r } : null; };
-  const top = MM.map((k, i) => { const a = ix(ANO, k), b = ix(pa, k);
-    return { ps:a ? [['H', a.H], ['S', a.S]] : [], ant:b && b.p, dica:[MES[i] + '/' + ANO, a ? `TI / receita: ${pct(a.p, 2)}` : 'Receita não informada',
-      ...(a ? [`Hardware: ${pct(a.H, 2)} · software: ${pct(a.S, 2)}`, `TI: ${num(a.ti)} · receita: ${num(a.rec)}`] : []), ...(b ? [`${MES[i]}/${pa}: ${pct(b.p, 2)}`] : [])] }; });
+  const ix = (a, k) => { const r = receita(a, k), x = v(a, k); return r ? { p:(x.H + x.S) / r, ti:x.H + x.S, rec:r } : null; };
+  const anosRec = ANOS.filter(a => MM.some(k => receita(a, k))).reverse(), cor = a => COR[anosRec.indexOf(a) % COR.length];
+  const vis = anosRec.filter(a => AL ? AL.has(a) : a === ANO || a === pa);
+  const linhas = vis.map(a => ({ cor:cor(a), forte:a === ANO, vals:MM.map(k => { const x = ix(a, k); return x && x.p; }) }));
+  const top = MM.map((k, i) => ({ ps:[], dica:[MES[i], ...vis.map(a => { const x = ix(a, k); return `${a}: ${x ? `${pct(x.p, 2)} (TI ${num(x.ti)} ÷ receita ${num(x.rec)})` : 'sem receita'}`; })] }));
   const sel = ms.map(k => ix(ANO, k)).filter(Boolean), mTop = sel.length ? soma(sel, x => x.ti) / soma(sel, x => x.rec) : null;
   const tipo = (t, nome) => {
     const cols = MM.map((k, i) => { const a = v(ANO, k)[t], b = v(pa, k)[t];
       return { ps:[[t, a]], ant:b, dica:[MES[i] + '/' + ANO, `${nome}: ${num(a)}`, ...(b ? [`${MES[i]}/${pa}: ${num(b)}`] : [])] }; });
     const m = ms.length ? soma(ms, k => v(ANO, k)[t]) / ms.length : null;
-    return `<div><h3>${nome} por mês (IGP)</h3>${grafMes(cols, num, m == null ? null : [m, 'Média: ' + num(m)])}</div>`;
+    return `<div><h3>${nome} por mês (IGP)</h3>${grafMes(cols, num, m == null ? null : [m, 'Média: ' + num(m)], [], num)}</div>`;
   };
   return `<section class="card" style="margin-top:16px"><h2>TI × Receita · ${ANO}</h2>
     <p class="sub">Quanto da receita bruta vai para TI. Valores em IGP, empresa inteira. A receita bruta vem da aba de receita da planilha do MEGA (atualiza de hora em hora). Escolha meses (ou clique nas colunas) para ver a média deles.</p>
     <div class="meses" role="group" aria-label="Meses para a média"><span>Média dos meses:</span>${MM.map((k, i) => `<button data-mes="${k}" aria-pressed="${MS.has(k)}">${MES[i]}</button>`).join('')}<button data-mes=""${MS.size ? '' : ' hidden'}>limpar</button></div>
-    <div class="leg"><span><i class="q H"></i>Hardware</span><span><i class="q S"></i>Software</span><span><i class="tr"></i>Mesmo mês de ${pa}</span>${MS.size ? '<span><i class="md"></i>Média dos meses escolhidos</span>' : ''}</div>
-    ${top.some(c => c.ps.length) ? grafMes(top, pctEixo, mTop == null ? null : [mTop, 'Média: ' + pct(mTop, 2)]) : '<p class="vazio">Receita do ano ainda não lançada na planilha.</p>'}
-    <div class="duas">${tipo('H', 'Hardware')}${tipo('S', 'Software')}</div></section>`;
+    <h3 class="th">TI / receita por mês</h3>
+    ${anosRec.length ? grafMes(top, pctEixo, mTop == null ? null : [mTop, `Média ${ANO}: ${pct(mTop, 2)}`], linhas, v => pct(v, 2))
+      + `<div class="anosl" role="group" aria-label="Anos no gráfico">${anosRec.map(a => `<button data-lin="${a}" aria-pressed="${vis.includes(a)}"><i style="background:${cor(a)}"></i>${a}</button>`).join('')}</div>`
+      : '<p class="vazio">Receita ainda não lançada na planilha.</p>'}
+    <div class="duas">${tipo('H', 'Hardware')}${tipo('S', 'Software')}</div>
+    <div class="leg baixo"><span><i class="tr"></i>Mesmo mês de ${pa}</span>${MS.size ? '<span><i class="md"></i>Média dos meses escolhidos</span>' : ''}</div></section>`;
 }
-/* 12 colunas (partes empilhadas); ant = marca do mesmo mês do ano anterior; media = [valor, rótulo] da linha tracejada */
-function grafMes(cols, fmtEixo, media){
-  const max = Math.max(...cols.flatMap(c => [soma(c.ps, p => p[1]), c.ant || 0]));
+/* 12 colunas (partes empilhadas, valor em cima se fmtV); ant = marca do mesmo mês do ano anterior; media = [valor, rótulo] da linha tracejada;
+   linhas = [{cor, forte, vals[12]}] desenhadas por cima, com o último valor escrito no fim */
+function grafMes(cols, fmtEixo, media, linhas = [], fmtV){
+  const max = Math.max(...cols.flatMap(c => [soma(c.ps, p => p[1]), c.ant || 0]), ...linhas.flatMap(l => l.vals.map(x => x || 0)));
   if (!(max > 0)) return '<p class="vazio">Sem valores neste ano.</p>';
-  const { passo, n, topo } = escala(max), h = x => x / topo * 100;
+  const { passo, n, topo } = escala(max), h = x => x / topo * 100, cx = i => (i + .5) / 12 * 100;
+  const svg = linhas.map(l => { const seg = [[]];   // mês sem valor quebra a linha
+    l.vals.forEach((x, i) => x == null ? seg.push([]) : seg[seg.length - 1].push(`${(i + .5) * 100},${100 - h(x)}`));
+    return seg.filter(s => s.length > 1).map(s => `<polyline points="${s.join(' ')}" stroke="${l.cor}" stroke-width="${l.forte ? 3 : 2}"/>`).join(''); }).join('');
+  const pts = linhas.map(l => l.vals.map((x, i) => x == null ? '' : `<i class="pt${l.forte ? ' g' : ''}" style="left:${cx(i)}%;bottom:${h(x)}%;background:${l.cor}"></i>`).join('')).join('');
+  // valor no fim de cada linha; anos que terminam perto um do outro são afastados para os números não se encobrirem
+  const fins = linhas.map(l => { const u = l.vals.map(x => x != null).lastIndexOf(true); return u < 0 ? null : { u, y:h(l.vals[u]), l }; }).filter(Boolean).sort((a, b) => a.y - b.y);
+  fins.forEach((f, i) => { if (i && f.y - fins[i - 1].y < 8) f.y = fins[i - 1].y + 8; });
+  const rot = fins.map(f => `<b class="fimv" style="left:${cx(f.u)}%;bottom:${f.y}%;color:${f.l.cor}">${fmtV(f.l.vals[f.u])}</b>`).join('');
   return `<div class="graf">${Array.from({ length:n + 1 }, (_, i) => `<div class="gl" style="bottom:${i / n * 100}%"><span>${fmtEixo(i * passo)}</span></div>`).join('')}
     <div class="cols${MS.size ? ' tem' : ''}">${cols.map((c, i) => { const t = soma(c.ps, p => p[1]);
       return `<button class="col${MS.has(MM[i]) ? ' on' : ''}" data-mes="${MM[i]}" aria-pressed="${MS.has(MM[i])}" ${dica(...c.dica)}>${t > 0
-        ? `<i class="b" style="height:${h(t)}%">${c.ps.map(([k, x]) => `<i class="${k}" style="height:${x / t * 100}%"></i>`).join('')}</i>` : ''}${c.ant ? `<span class="ant" style="bottom:${h(c.ant)}%"></span>` : ''}</button>`; }).join('')}</div>
+        ? `<i class="b" style="height:${h(t)}%">${c.ps.map(([k, x]) => `<i class="${k}" style="height:${x / t * 100}%"></i>`).join('')}</i>${fmtV ? `<b class="vl" style="bottom:${c.ant > t && h(c.ant - t) < 10 ? h(c.ant) : h(t)}%">${fmtV(t)}</b>` : ''}` : ''}${c.ant ? `<span class="ant" style="bottom:${h(c.ant)}%"></span>` : ''}</button>`; }).join('')}</div>
+    ${linhas.length ? `<svg class="lin" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>${pts}${rot}` : ''}
     ${media ? `<div class="media" style="bottom:${h(media[0])}%"><span>${media[1]}</span></div>` : ''}</div>
     <div class="eixo">${MES.map((m, i) => `<span${MS.has(MM[i]) ? ' class="on"' : ''}>${m}</span>`).join('')}</div>`;
 }
@@ -301,8 +328,11 @@ document.addEventListener('input', e => {
   if (e.target.id === 'busca') { busca = e.target.value; $('recs').innerHTML = recorrentes(ind(ANO)); const b = $('busca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
 });
 document.addEventListener('click', e => { const m = e.target.closest('[data-mes]');
-  if (m) { const k = m.dataset.mes, todos = () => [...$('rec').querySelectorAll('[data-mes]')], i = todos().indexOf(m);
-    k ? (MS.has(k) ? MS.delete(k) : MS.add(k)) : MS.clear();
+  const l = e.target.closest('[data-lin]');
+  if (l && !AL) AL = new Set([...$('rec').querySelectorAll('[data-lin][aria-pressed="true"]')].map(x => x.dataset.lin));
+  if (l) { const a = l.dataset.lin; AL.has(a) ? AL.delete(a) : AL.add(a); }
+  if (m || l) { const k = m && m.dataset.mes, todos = () => [...$('rec').querySelectorAll('[data-mes],[data-lin]')], i = todos().indexOf(m || l);
+    if (m) k ? (MS.has(k) ? MS.delete(k) : MS.add(k)) : MS.clear();
     $('rec').innerHTML = telaRec(); const f = todos()[i]; if (f && !f.hidden) f.focus(); return; }   // redesenho não pode tirar o foco de quem usa teclado
   const b = e.target.closest('[data-ano]');
   if (b && b.dataset.ano !== ANO) { ANO = b.dataset.ano; $('ano').value = ANO; desenhar(); } });
