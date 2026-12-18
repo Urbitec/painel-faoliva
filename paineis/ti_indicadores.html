@@ -22,7 +22,9 @@ main{padding-bottom:40px}
 .g{display:grid;gap:16px;margin-top:16px}
 .kpis{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 .kpi{padding:15px 18px}
-.kpi .l{font-size:12.5px;font-weight:700;color:var(--muted)}
+.kpi .l{font-size:12.5px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:7px}
+.kpi .v small{font-size:15px;font-weight:700;color:var(--muted)}
+.cor{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}.cor.S{background:var(--sw)}.cor.H{background:var(--hw)}
 .kpi .v{font-size:27px;font-weight:800;letter-spacing:-.01em;margin-top:3px;line-height:1.2;white-space:nowrap}
 .kpi .d{font-size:12.5px;color:var(--muted);margin-top:3px}
 .sobe{color:var(--red-d);font-weight:700}.desce{color:var(--ok);font-weight:700}.neutro{color:var(--ink-2);font-weight:700}
@@ -33,10 +35,7 @@ th{font-size:12px;color:var(--muted);font-weight:700}
 td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
 tbody tr:hover td{background:var(--soft)}
 tfoot td{font-weight:800;border-bottom:0;border-top:2px solid var(--line-2)}
-td.nome{max-width:320px;overflow:hidden;text-overflow:ellipsis}
 tr.sel td{background:var(--soft);font-weight:700}
-.pct{display:flex;align-items:center;gap:10px}
-.pct i{height:8px;border-radius:0 4px 4px 0;background:var(--ink-2);display:block}
 .como{font-size:12.5px;color:var(--ink-2);line-height:1.6;margin-top:14px;display:grid;gap:4px}
 .como b{color:var(--ink)}
 .vazio{color:var(--muted);font-size:13px;padding:14px 0}
@@ -62,6 +61,10 @@ tr.sel td{background:var(--soft);font-weight:700}
 .gl.z{border-top-color:var(--line-2)}
 .vl.neg{margin:3px 0 0}.col .b .H{background:var(--hw)}.col .b .S{background:var(--sw)}
 .eixo span.on{color:var(--ink);font-weight:800}
+.filtros{display:flex;gap:10px 28px;flex-wrap:wrap;margin-bottom:14px}.filtros .meses{margin:0}
+.meses button i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.media.meta{border-top:2px solid var(--ok)}.media.meta span{bottom:auto;top:3px;color:var(--ok)}
+.leg .mt{width:16px;height:0;border-top:2px solid var(--ok)}
 .th{font-size:13px;font-weight:800;margin-bottom:8px}
 .lin{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1}
 .lin polyline{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
@@ -69,10 +72,6 @@ tr.sel td{background:var(--soft);font-weight:700}
 .pt.g{width:9px;height:9px}
 .fimv{position:absolute;transform:translate(10px,50%);font-size:11.5px;font-weight:800;pointer-events:none;z-index:1;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff}
 .vl{position:absolute;left:50%;transform:translateX(-50%);margin-bottom:3px;font-size:11px;font-weight:700;color:var(--ink-2);white-space:nowrap}
-.anosl{display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:center;margin:-6px 0 18px}
-.anosl button{display:flex;align-items:center;gap:6px;border:0;background:none;font-size:12.5px;color:var(--ink-2);cursor:pointer;padding:3px 4px;border-radius:6px}
-.anosl button i{width:12px;height:12px;border-radius:3px}
-.anosl button[aria-pressed="false"]{opacity:.4;text-decoration:line-through}
 .leg.baixo{justify-content:center;margin:4px 0 0}
 .graf{position:relative;height:230px;margin-left:52px}
 .gl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
@@ -85,9 +84,6 @@ tr.sel td{background:var(--soft);font-weight:700}
 .eixo{display:flex;margin:6px 0 16px 52px}
 .eixo span{flex:1;min-width:0;text-align:center;font-size:12px;color:var(--muted)}
 details{margin-top:14px}summary{font-size:12.5px;font-weight:700;color:var(--ink-2);cursor:pointer}
-.barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
-.barra .campo{flex:1;min-width:220px;max-width:460px;font-size:13px}
-.barra .fim{margin-left:auto}
 #dica{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:8px 11px;font-size:12px;line-height:1.55;box-shadow:var(--sh-h);max-width:320px}
 #dica div:first-child{font-weight:700}
 #estado{padding:80px 24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:14px;align-items:center}
@@ -111,7 +107,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp
 const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const MM = MES.map((m, i) => String(i + 1).padStart(2, '0'));
 
-let D = [], REC = {}, INI = '', FIM = '', ANOS = [], ANO = null, busca = '', MS = new Set(), AL = null;   // TI × Receita: MS = meses escolhidos, AL = anos nas linhas (null = ano escolhido e o anterior)
+let D = [], REC = {}, INI = '', FIM = '', ANOS = [], ANO = null, MS = new Set(), AL = null;   // TI × Receita: MS = meses escolhidos, AL = anos nas linhas (null = ano escolhido e o anterior)
 
 /* ---------- dados: mesma base do painel Custos de TI (banco faoliva-ti) ---------- */
 const abrir = () => new Promise((ok, erro) => { const r = indexedDB.open('faoliva-ti', 1);
@@ -141,7 +137,7 @@ function avisar(txt, tentar){
   $('estado').innerHTML = `<span>${esc(txt)}</span>${tentar ? '<button class="btn ghost" id="de_novo">Tentar de novo</button>' : ''}`;
   if (tentar) $('de_novo').onclick = carregar;
 }
-window.peAtualizar = () => { if (!document.activeElement.matches('input')) carregar(); };   // base nova no servidor; não atrapalha quem digita na busca
+window.peAtualizar = carregar;   // base nova no servidor
 
 /* ---------- contas ---------- */
 const num = (n, d = 0) => n.toLocaleString('pt-BR', { minimumFractionDigits:d, maximumFractionDigits:d });
@@ -172,16 +168,15 @@ function ind(a){
   return { tot, meses, corte, recs, ativos:fs.length, sw:soma(l.filter(r => r.t === 'S')) / tot, cresc:ant > 0 ? tot / ant - 1 : null,
     top5:soma(fs.slice(0, 5), x => x.v) / tot, rec:soma(recs, x => x.v) / tot, ix:indice(a) };
 }
-/* diferença em pontos percentuais contra o ano anterior; ruim: true = subir é ruim, null = sem juízo */
-function pp(v, a, ruim, d = 1){
-  if (v == null || a == null) return '';
-  const x = (v - a) * 100;
-  if (Math.abs(x) < .5 * 10 ** -d) return `igual a ${ANO - 1}`;
-  return `<span class="${ruim == null ? 'neutro' : (x > 0) === ruim ? 'sobe' : 'desce'}">${x > 0 ? '▲' : '▼'} ${num(Math.abs(x), d)} p.p.</span> vs. ${ANO - 1}`;
+/* variação em % contra o ano anterior, como no painel Custos de TI: subir é vermelho */
+function variacao(v, ant){
+  if (!ant) return '';
+  const p = v / ant - 1;
+  return Math.abs(p) < .005 ? `igual a ${ANO - 1}` : `<span class="${p > 0 ? 'sobe' : 'desce'}">${p > 0 ? '▲' : '▼'} ${pct(Math.abs(p))}</span> vs. ${ANO - 1}`;
 }
+const META = .01;   // meta de TI sobre a receita
 const sinal = p => (p > 0 ? '+' : p < 0 ? '−' : '') + pct(Math.abs(p), 1);
 const dica = (...l) => `data-dica="${esc(l.join('\n'))}" aria-label="${esc(l.join(', '))}"`;
-const limpo = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const pctEixo = v => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits:2 }) + '%';
 /* passo "redondo" das linhas de grade: ~4 linhas até o maior valor */
 function escala(max){
@@ -196,23 +191,27 @@ function desenhar(){
   const i = ind(ANO), p = ind(String(ANO - 1)), meio = (...l) => l.filter(Boolean).join(' · ');
   const kpi = (rotulo, v, d) => `<div class="card kpi"><div class="l">${rotulo}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
   if (!i) { $('tela').innerHTML = '<p class="vazio">Nenhum gasto de TI lançado neste ano.</p>'; return; }
+  // gasto de um tipo no ano, e no mesmo período do ano anterior (se a base tem o ano anterior inteiro)
+  const pa = String(ANO - 1), ate = ANO === ANOS[0] ? FIM.slice(5) : '12-31', temAnt = INI.slice(0, 7) <= pa + '-01';
+  const gt = (a, t) => soma(D.filter(r => r.e.startsWith(a) && r.e.slice(5) <= ate && r.t === t));
+  const peso = (t, nome, v) => kpi(`<i class="cor ${t}"></i>Peso do ${nome}`, pct(v), meio(num(gt(ANO, t)) + ' em IGP', temAnt && variacao(gt(ANO, t), gt(pa, t))));
+  const meta = a => { const l = MM.map(k => indice(a, k)).filter(Boolean); return [l.filter(x => x.p <= META).length, l.length]; }, [md, mn] = meta(ANO), [pd, pn] = meta(pa);
   $('tela').innerHTML = `<div class="g kpis">
-    ${kpi('TI sobre a receita', i.ix ? pct(i.ix.p, 2) : '–', i.ix ? meio(`${i.ix.n} ${i.ix.n > 1 ? 'meses' : 'mês'} com receita`, pp(i.ix.p, p && p.ix && p.ix.p, true, 2))
+    ${kpi('TI sobre a receita', i.ix ? pct(i.ix.p, 2) : '–', i.ix ? meio(`${i.ix.n} ${i.ix.n > 1 ? 'meses' : 'mês'} com receita`, p && p.ix && variacao(i.ix.p, p.ix.p))
       : 'Receita do ano ainda não lançada na planilha')}
     ${kpi('Crescimento real do gasto', i.cresc == null ? '–' : `<span class="${i.cresc > 0 ? 'sobe' : 'desce'}">${sinal(i.cresc)}</span>`,
       i.cresc == null ? 'A base não tem o ano anterior completo' : `${ANO === ANOS[0] ? 'Até ' + dbr(FIM).slice(0, 5) + ', c' : 'C'}ontra o mesmo período de ${ANO - 1}`)}
-    ${kpi('Peso do software', pct(i.sw), meio('do gasto de TI', pp(i.sw, p && p.sw, null)))}
-    ${kpi('Peso do hardware', pct(1 - i.sw), meio('do gasto de TI', pp(1 - i.sw, p && 1 - p.sw, null)))}
-    ${kpi('5 maiores fornecedores', pct(i.top5), meio(`${i.ativos} fornecedores no ano`, pp(i.top5, p && p.top5, true)))}
-    ${kpi('Gasto recorrente', pct(i.rec), meio(`${i.recs.length} fornecedores cobrando em ${i.corte}+ meses`, pp(i.rec, p && p.rec, null)))}
+    ${peso('S', 'software', i.sw)}
+    ${peso('H', 'hardware', 1 - i.sw)}
+    ${kpi('Média por mês', num(i.tot / i.meses), `em ${i.meses} ${i.meses > 1 ? 'meses' : 'mês'}`)}
+    ${kpi('Meses dentro da meta', mn ? `${md} <small>de ${mn}</small>` : '–', mn ? meio(`TI até ${pct(META)} da receita`, pn && `${pa}: ${pd} de ${pn}`) : 'Receita do ano ainda não lançada na planilha')}
   </div>
   <div id="rec">${telaRec()}</div>
-  ${historico()}
-  <div id="recs">${recorrentes(i)}</div>`;
+  ${historico()}`;
 }
 
 /* TI × receita: uma linha por ano escolhido (AL) no de cima; hardware e software em colunas; os meses escolhidos (MS) ganham a linha da média */
-const COR = ['#3B5B8C', '#E8A33D', '#6E9F5A', '#8FB3DB', '#C0504D', '#8E7CC3', '#4F9C9C', '#B07AA1'];
+const COR = ['#3B5B8C', '#E8A33D', '#8E7CC3', '#8FB3DB', '#C0504D', '#B07AA1', '#7F7F7F'];   // sem verde: verde é a meta
 function telaRec(){
   const g = {}, pa = String(ANO - 1), ms = MM.filter(k => MS.has(k));
   D.forEach(r => { const x = g[r.e.slice(0, 7)] = g[r.e.slice(0, 7)] || { H:0, S:0 }; x[r.t] += r.igp; });
@@ -228,23 +227,24 @@ function telaRec(){
     const cols = MM.map((k, i) => { const a = v(ANO, k)[t], b = v(pa, k)[t];
       return { ps:[[t, a]], ant:b, dica:[MES[i] + '/' + ANO, `${nome}: ${num(a)}`, ...(b ? [`${MES[i]}/${pa}: ${num(b)}`] : [])] }; });
     const m = ms.length ? soma(ms, k => v(ANO, k)[t]) / ms.length : null;
-    return `<div><h3>${nome} por mês (IGP)</h3>${grafMes(cols, num, m == null ? null : [m, 'Média: ' + num(m)], [], num)}</div>`;
+    return `<div><h3>${nome} por mês (IGP)</h3>${grafMes(cols, num, m == null ? [] : [[m, 'Média: ' + num(m)]], [], num)}</div>`;
   };
   return `<section class="card" style="margin-top:16px"><h2>TI × Receita · ${ANO}</h2>
     <p class="sub">Quanto da receita bruta vai para TI. Valores em IGP, empresa inteira. A receita bruta vem da aba de receita da planilha do MEGA (atualiza de hora em hora). Escolha meses (ou clique nas colunas) para ver a média deles.</p>
-    <div class="meses" role="group" aria-label="Meses para a média"><span>Média dos meses:</span>${MM.map((k, i) => `<button data-mes="${k}" aria-pressed="${MS.has(k)}">${MES[i]}</button>`).join('')}<button data-mes=""${MS.size ? '' : ' hidden'}>limpar</button></div>
+    <div class="filtros"><div class="meses" role="group" aria-label="Meses para a média"><span>Média dos meses:</span>${MM.map((k, i) => `<button data-mes="${k}" aria-pressed="${MS.has(k)}">${MES[i]}</button>`).join('')}<button data-mes=""${MS.size ? '' : ' hidden'}>limpar</button></div>
+    <div class="meses" role="group" aria-label="Anos nas linhas de TI / receita"><span>Anos:</span>${anosRec.map(a => `<button data-lin="${a}" aria-pressed="${vis.includes(a)}"><i style="background:${cor(a)}"></i>${a}</button>`).join('')}</div></div>
     <h3 class="th">TI / receita por mês</h3>
-    ${anosRec.length ? grafMes(top, pctEixo, mTop == null ? null : [mTop, `Média ${ANO}: ${pct(mTop, 2)}`], linhas, v => pct(v, 2))
-      + `<div class="anosl" role="group" aria-label="Anos no gráfico">${anosRec.map(a => `<button data-lin="${a}" aria-pressed="${vis.includes(a)}"><i style="background:${cor(a)}"></i>${a}</button>`).join('')}</div>`
+    ${anosRec.length ? grafMes(top, pctEixo, [[META, 'Meta ' + pct(META), 'meta'], ...(mTop == null ? [] : [[mTop, `Média ${ANO}: ${pct(mTop, 2)}`]])], linhas, v => pct(v, 2))
+      + `<div class="leg baixo" style="margin:-6px 0 18px">${vis.map(a => `<span><i class="q" style="background:${cor(a)}"></i>${a}</span>`).join('')}<span><i class="mt"></i>Meta: ${pct(META)} da receita</span></div>`
       : '<p class="vazio">Receita ainda não lançada na planilha.</p>'}
     <div class="duas">${tipo('H', 'Hardware')}${tipo('S', 'Software')}</div>
     <div class="leg baixo"><span><i class="tr"></i>Mesmo mês de ${pa}</span>${MS.size ? '<span><i class="md"></i>Média dos meses escolhidos</span>' : ''}</div></section>`;
 }
 /* gráfico de colunas: partes empilhadas, valor em cima se fmtV, negativo desce da linha do zero; ant = marca do ano anterior;
-   media = [valor, rótulo] da linha tracejada; linhas = [{cor, forte, vals}] por cima, com o último valor escrito no fim;
+   refs = [[valor, rótulo, classe]] linhas de referência (média tracejada; meta verde); linhas = [{cor, forte, vals}] por cima, com o último valor escrito no fim;
    eixo = uma entrada por coluna (padrão: os 12 meses, que se escolhem para a média) */
-function grafMes(cols, fmtEixo, media, linhas = [], fmtV, eixo = MM.map((k, i) => ({ at:`data-mes="${k}" aria-pressed="${MS.has(k)}"`, rot:MES[i], on:MS.has(k) }))){
-  const tot = c => soma(c.ps, p => p[1]), vs = [...cols.flatMap(c => [tot(c), c.ant || 0]), ...linhas.flatMap(l => l.vals.map(x => x || 0))];
+function grafMes(cols, fmtEixo, refs, linhas = [], fmtV, eixo = MM.map((k, i) => ({ at:`data-mes="${k}" aria-pressed="${MS.has(k)}"`, rot:MES[i], on:MS.has(k) }))){
+  const tot = c => soma(c.ps, p => p[1]), vs = [...cols.flatMap(c => [tot(c), c.ant || 0]), ...linhas.flatMap(l => l.vals.map(x => x || 0)), ...refs.map(r => r[0])];
   const hi = Math.max(0, ...vs), lo = Math.min(0, ...vs);
   if (!(hi - lo > 0)) return '<p class="vazio">Sem valores.</p>';
   const { passo } = escala(hi - lo), nb = Math.ceil(-lo / passo - 1e-9), N = nb + Math.ceil(hi / passo - 1e-9), topo = N * passo;
@@ -264,7 +264,7 @@ function grafMes(cols, fmtEixo, media, linhas = [], fmtV, eixo = MM.map((k, i) =
           : t < 0 ? `<b class="vl neg" style="top:${100 - y(t)}%">${fmtV(t)}</b>`   // o tracinho do ano anterior encostado na coluna empurra o valor para cima dele
           : `<b class="vl" style="bottom:${c.ant > t && h(c.ant - t) < 10 ? y(c.ant) : y(t)}%">${fmtV(t)}</b>`}` : ''}${c.ant ? `<span class="ant" style="bottom:${y(c.ant)}%"></span>` : ''}</button>`; }).join('')}</div>
     ${linhas.length ? `<svg class="lin" viewBox="0 0 ${n * 100} 100" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>${pts}${rot}` : ''}
-    ${media ? `<div class="media" style="bottom:${y(media[0])}%"><span>${media[1]}</span></div>` : ''}</div>
+    ${refs.map(([v, r, c]) => `<div class="media${c ? ' ' + c : ''}" style="bottom:${y(v)}%"><span>${r}</span></div>`).join('')}</div>
     <div class="eixo">${eixo.map(e => `<span${e.on ? ' class="on"' : ''}>${e.rot}</span>`).join('')}</div>`;
 }
 
@@ -274,10 +274,10 @@ function historico(){
   const eixo = ls.map(([a]) => ({ at:`data-ano="${a}"`, rot:curto(a), on:a === ANO })), H = x => x.tot * (1 - x.sw), S = x => x.tot * x.sw;
   const L = [['Peso do software', 'var(--sw)', x => x.sw], ['5 maiores fornecedores', '#3B5B8C', x => x.top5], ['Gasto recorrente', '#E8A33D', x => x.rec]];
   const gasto = grafMes(ls.map(([a, x]) => ({ ps:[['H', H(x)], ['S', S(x)]], dica:[a, `Gasto de TI: ${num(x.tot)}`,
-    `Hardware: ${num(H(x))} (${pct(1 - x.sw)}) · software: ${num(S(x))} (${pct(x.sw)})`, ...(x.ix ? [`TI / receita: ${pct(x.ix.p, 2)}`] : [])] })), num, null, [], num, eixo);
+    `Hardware: ${num(H(x))} (${pct(1 - x.sw)}) · software: ${num(S(x))} (${pct(x.sw)})`, ...(x.ix ? [`TI / receita: ${pct(x.ix.p, 2)}`] : [])] })), num, [], [], num, eixo);
   const cresc = grafMes(ls.map(([a, x]) => ({ ps:x.cresc == null ? [] : [[x.cresc > 0 ? 'up' : 'dn', x.cresc]],
-    dica:[a, x.cresc == null ? 'Sem o ano anterior completo na base' : `Crescimento real: ${sinal(x.cresc)}`] })), pctEixo, null, [], sinal, eixo);
-  const perc = grafMes(ls.map(([a, x]) => ({ ps:[], dica:[a, ...L.map(([nome, , f]) => `${nome}: ${pct(f(x))}`)] })), pctEixo, null,
+    dica:[a, x.cresc == null ? 'Sem o ano anterior completo na base' : `Crescimento real: ${sinal(x.cresc)}`] })), pctEixo, [], [], sinal, eixo);
+  const perc = grafMes(ls.map(([a, x]) => ({ ps:[], dica:[a, ...L.map(([nome, , f]) => `${nome}: ${pct(f(x))}`)] })), pctEixo, [],
     L.map(([, cor, f]) => ({ cor, vals:ls.map(([, x]) => f(x)) })), v => pct(v), eixo);
   return `<section class="card" style="margin-top:16px"><h2>Ano a ano</h2><p class="sub">Todos os anos da base; ${ANO} em destaque. ${ANOS[0]} vai até ${dbr(FIM).slice(0, 5)}. Clique numa coluna para ver o ano.</p>
     <div class="duas"><div><h3>Gasto de TI por ano (IGP)</h3>${gasto}<div class="leg baixo"><span><i class="q H"></i>Hardware</span><span><i class="q S"></i>Software</span></div></div>
@@ -296,24 +296,9 @@ function historico(){
     </div></section>`;
 }
 
-function recorrentes(i){
-  if (!i.recs.length) return '';
-  const ps = limpo(busca).split(/\s+/).filter(Boolean), ls = i.recs.filter(x => ps.every(p => limpo(x.nome).includes(p))), t = soma(ls, x => x.v), max = ls.length && ls[0].v;
-  return `<section class="card" style="margin-top:16px"><h2>Fornecedores recorrentes · ${ANO}</h2>
-    <p class="sub">Cobraram em ${i.corte} ou mais dos ${i.meses} meses do ano que a base cobre. É o custo fixo de TI.</p>
-    <div class="barra"><input class="campo" id="busca" type="search" aria-label="Buscar fornecedor" placeholder="Buscar fornecedor…" value="${esc(busca)}"></div>
-    ${ls.length ? `<div class="rol"><table><thead><tr><th>Fornecedor</th><th class="r">Meses com cobrança</th><th class="r">Média por mês</th><th class="r">Total no ano</th><th>% do gasto de TI</th></tr></thead>
-    <tbody>${ls.map(x => `<tr><td class="nome" title="${esc(x.nome)}">${esc(x.nome)}</td><td class="r">${x.m.size} de ${i.meses}</td><td class="r">${num(x.v / i.meses, 1)}</td><td class="r">${num(x.v)}</td><td style="width:22%"><span class="pct"><i style="width:${x.v / max * 70}%"></i>${pct(x.v / i.tot, 1)}</span></td></tr>`).join('')}</tbody>
-    <tfoot><tr><td>${ls.length} ${ls.length === 1 ? 'fornecedor' : 'fornecedores'}</td><td></td><td class="r">${num(t / i.meses, 1)}</td><td class="r">${num(t)}</td><td>${pct(t / i.tot, 1)}</td></tr></tfoot></table></div>`
-    : '<p class="vazio">Nenhum fornecedor recorrente com esse nome.</p>'}</section>`;
-}
-
 /* ---------- eventos ---------- */
 document.addEventListener('change', e => { const t = e.target;
   if (t.id === 'ano') { ANO = t.value; desenhar(); }
-});
-document.addEventListener('input', e => {
-  if (e.target.id === 'busca') { busca = e.target.value; $('recs').innerHTML = recorrentes(ind(ANO)); const b = $('busca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
 });
 document.addEventListener('click', e => { const m = e.target.closest('[data-mes]');
   const l = e.target.closest('[data-lin]');
