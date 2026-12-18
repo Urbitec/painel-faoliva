@@ -177,6 +177,11 @@ function variacao(v, ant){
   return Math.abs(p) < .005 ? `igual a ${ANO - 1}` : `<span class="${p > 0 ? 'sobe' : 'desce'}">${p > 0 ? '▲' : '▼'} ${pct(Math.abs(p))}</span> vs. ${ANO - 1}`;
 }
 const META = .01;   // meta de TI sobre a receita
+/* quanto o TI / receita está acima ou abaixo da meta, em % da meta (1,64% → 64% acima) */
+function contraMeta(v){
+  const p = v / META - 1;
+  return Math.abs(p) < .005 ? 'na meta de ' + pct(META) : `<span class="${p > 0 ? 'sobe' : 'desce'}">${p > 0 ? '▲' : '▼'} ${pct(Math.abs(p))}</span> ${p > 0 ? 'acima' : 'abaixo'} da meta de ${pct(META)}`;
+}
 const sinal = p => (p > 0 ? '+' : p < 0 ? '−' : '') + pct(Math.abs(p), 1);
 const dica = (...l) => `data-dica="${esc(l.join('\n'))}" aria-label="${esc(l.join(', '))}"`;
 const pctEixo = v => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits:2 }) + '%';
@@ -199,7 +204,7 @@ function desenhar(){
   const peso = (t, nome, v) => kpi(`<i class="cor ${t}"></i>${nome}`, num(gt(ANO, t)), meio(pct(v) + ' do gasto de TI', temAnt && variacao(gt(ANO, t), gt(pa, t))));
   const meta = a => { const l = MM.map(k => indice(a, k)).filter(Boolean); return [l.filter(x => x.p <= META).length, l.length]; }, [md, mn] = meta(ANO), [pd, pn] = meta(pa);
   $('tela').innerHTML = `<div class="g kpis">
-    ${kpi('TI sobre a receita', i.ix ? pct(i.ix.p, 2) : '–', i.ix ? meio(`${i.ix.n} ${i.ix.n > 1 ? 'meses' : 'mês'} com receita`, p && p.ix && variacao(i.ix.p, p.ix.p))
+    ${kpi('TI sobre a receita', i.ix ? pct(i.ix.p, 2) : '–', i.ix ? meio(`${i.ix.n} ${i.ix.n > 1 ? 'meses' : 'mês'} com receita`, contraMeta(i.ix.p))
       : 'Receita do ano ainda não lançada na planilha')}
     ${kpi('Crescimento real do gasto', i.cresc == null ? '–' : `<span class="${i.cresc > 0 ? 'sobe' : 'desce'}">${sinal(i.cresc)}</span>`,
       i.cresc == null ? 'A base não tem o ano anterior completo' : `${ANO === ANOS[0] ? 'Até ' + dbr(FIM).slice(0, 5) + ', c' : 'C'}ontra o mesmo período de ${ANO - 1}`)}
