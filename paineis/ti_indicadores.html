@@ -63,13 +63,15 @@ tr.sel td{background:var(--soft);font-weight:700}
 .eixo span.on{color:var(--ink);font-weight:800}
 .filtros{display:flex;gap:10px 28px;flex-wrap:wrap;margin-bottom:14px}.filtros .meses{margin:0}
 .meses button i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
-.media.meta{border-top:2px solid var(--ok)}.media.meta span{bottom:auto;top:3px;color:var(--ok)}
-.leg .mt{width:16px;height:0;border-top:2px solid var(--ok)}
+:root{--meta:#1E9E55}
+.media.meta{border-top:2px solid var(--meta)}.media.meta span{right:100%;bottom:auto;top:-9px;margin-right:6px;padding:0 2px;background:#fff;color:var(--meta)}   /* na régua, no lugar do 1% */
+.leg .mt{width:16px;height:0;border-top:2px solid var(--meta)}
 .th{font-size:13px;font-weight:800;margin-bottom:8px}
 .lin{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1}
 .lin polyline{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .pt{position:absolute;width:7px;height:7px;border-radius:50%;transform:translate(-50%,50%);box-shadow:0 0 0 1.5px #fff;pointer-events:none;z-index:1}
 .pt.g{width:9px;height:9px}
+.fimv.esq{transform:translate(calc(-100% - 8px),-4px)}
 .fimv{position:absolute;transform:translate(10px,50%);font-size:11.5px;font-weight:800;pointer-events:none;z-index:1;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff}
 .vl{position:absolute;left:50%;transform:translateX(-50%);margin-bottom:3px;font-size:11px;font-weight:700;color:var(--ink-2);white-space:nowrap}
 .leg.baixo{justify-content:center;margin:4px 0 0}
@@ -194,15 +196,15 @@ function desenhar(){
   // gasto de um tipo no ano, e no mesmo período do ano anterior (se a base tem o ano anterior inteiro)
   const pa = String(ANO - 1), ate = ANO === ANOS[0] ? FIM.slice(5) : '12-31', temAnt = INI.slice(0, 7) <= pa + '-01';
   const gt = (a, t) => soma(D.filter(r => r.e.startsWith(a) && r.e.slice(5) <= ate && r.t === t));
-  const peso = (t, nome, v) => kpi(`<i class="cor ${t}"></i>Peso do ${nome}`, pct(v), meio(num(gt(ANO, t)) + ' em IGP', temAnt && variacao(gt(ANO, t), gt(pa, t))));
+  const peso = (t, nome, v) => kpi(`<i class="cor ${t}"></i>${nome}`, num(gt(ANO, t)), meio(pct(v) + ' do gasto de TI', temAnt && variacao(gt(ANO, t), gt(pa, t))));
   const meta = a => { const l = MM.map(k => indice(a, k)).filter(Boolean); return [l.filter(x => x.p <= META).length, l.length]; }, [md, mn] = meta(ANO), [pd, pn] = meta(pa);
   $('tela').innerHTML = `<div class="g kpis">
     ${kpi('TI sobre a receita', i.ix ? pct(i.ix.p, 2) : '–', i.ix ? meio(`${i.ix.n} ${i.ix.n > 1 ? 'meses' : 'mês'} com receita`, p && p.ix && variacao(i.ix.p, p.ix.p))
       : 'Receita do ano ainda não lançada na planilha')}
     ${kpi('Crescimento real do gasto', i.cresc == null ? '–' : `<span class="${i.cresc > 0 ? 'sobe' : 'desce'}">${sinal(i.cresc)}</span>`,
       i.cresc == null ? 'A base não tem o ano anterior completo' : `${ANO === ANOS[0] ? 'Até ' + dbr(FIM).slice(0, 5) + ', c' : 'C'}ontra o mesmo período de ${ANO - 1}`)}
-    ${peso('S', 'software', i.sw)}
-    ${peso('H', 'hardware', 1 - i.sw)}
+    ${peso('S', 'Software', i.sw)}
+    ${peso('H', 'Hardware', 1 - i.sw)}
     ${kpi('Média por mês', num(i.tot / i.meses), `em ${i.meses} ${i.meses > 1 ? 'meses' : 'mês'}`)}
     ${kpi('Meses dentro da meta', mn ? `${md} <small>de ${mn}</small>` : '–', mn ? meio(`TI até ${pct(META)} da receita`, pn && `${pa}: ${pd} de ${pn}`) : 'Receita do ano ainda não lançada na planilha')}
   </div>
@@ -220,7 +222,7 @@ function telaRec(){
   const ix = (a, k) => { const r = receita(a, k), x = v(a, k); return r ? { p:(x.H + x.S) / r, ti:x.H + x.S, rec:r } : null; };
   const anosRec = ANOS.filter(a => MM.some(k => receita(a, k))).reverse(), cor = a => COR[anosRec.indexOf(a) % COR.length];
   const vis = anosRec.filter(a => AL ? AL.has(a) : a === ANO || a === pa);
-  const linhas = vis.map(a => ({ cor:cor(a), forte:a === ANO, vals:MM.map(k => { const x = ix(a, k); return x && x.p; }) }));
+  const linhas = vis.map(a => ({ cor:cor(a), forte:a === ANO, vals:MM.map(k => { const x = ix(a, k); return x && x.p; }), fim:`${a}: ${pct(indice(a).p, 2)}` }));   // no fim, o ano inteiro (o mesmo do card)
   const top = MM.map((k, i) => ({ ps:[], dica:[MES[i], ...vis.map(a => { const x = ix(a, k); return `${a}: ${x ? `${pct(x.p, 2)} (TI ${num(x.ti)} ÷ receita ${num(x.rec)})` : 'sem receita'}`; })] }));
   const sel = ms.map(k => ix(ANO, k)).filter(Boolean), mTop = sel.length ? soma(sel, x => x.ti) / soma(sel, x => x.rec) : null;
   const tipo = (t, nome) => {
@@ -241,7 +243,7 @@ function telaRec(){
     <div class="leg baixo"><span><i class="tr"></i>Mesmo mês de ${pa}</span>${MS.size ? '<span><i class="md"></i>Média dos meses escolhidos</span>' : ''}</div></section>`;
 }
 /* gráfico de colunas: partes empilhadas, valor em cima se fmtV, negativo desce da linha do zero; ant = marca do ano anterior;
-   refs = [[valor, rótulo, classe]] linhas de referência (média tracejada; meta verde); linhas = [{cor, forte, vals}] por cima, com o último valor escrito no fim;
+   refs = [[valor, rótulo, classe]] linhas de referência (média tracejada; meta verde); linhas = [{cor, forte, vals, fim}] por cima, com fim (ou o último valor) escrito no fim;
    eixo = uma entrada por coluna (padrão: os 12 meses, que se escolhem para a média) */
 function grafMes(cols, fmtEixo, refs, linhas = [], fmtV, eixo = MM.map((k, i) => ({ at:`data-mes="${k}" aria-pressed="${MS.has(k)}"`, rot:MES[i], on:MS.has(k) }))){
   const tot = c => soma(c.ps, p => p[1]), vs = [...cols.flatMap(c => [tot(c), c.ant || 0]), ...linhas.flatMap(l => l.vals.map(x => x || 0)), ...refs.map(r => r[0])];
@@ -256,7 +258,7 @@ function grafMes(cols, fmtEixo, refs, linhas = [], fmtV, eixo = MM.map((k, i) =>
   // valor no fim de cada linha; linhas que terminam perto uma da outra são afastadas para os números não se encobrirem
   const fins = linhas.map(l => { const u = l.vals.map(x => x != null).lastIndexOf(true); return u < 0 ? null : { u, y:y(l.vals[u]), l }; }).filter(Boolean).sort((a, b) => a.y - b.y);
   fins.forEach((f, i) => { if (i && f.y - fins[i - 1].y < 8) f.y = fins[i - 1].y + 8; });
-  const rot = fins.map(f => `<b class="fimv" style="left:${cx(f.u)}%;bottom:${f.y}%;color:${f.l.cor}">${fmtV(f.l.vals[f.u])}</b>`).join('');
+  const rot = fins.map(f => `<b class="fimv${f.u === n - 1 ? ' esq' : ''}" style="left:${cx(f.u)}%;bottom:${f.y}%;color:${f.l.cor}">${f.l.fim || fmtV(f.l.vals[f.u])}</b>`).join('');
   return `<div class="graf">${Array.from({ length:N + 1 }, (_, i) => `<div class="gl${nb && i === nb ? ' z' : ''}" style="bottom:${i / N * 100}%"><span>${fmtEixo((i - nb) * passo)}</span></div>`).join('')}
     <div class="cols${eixo.some(e => e.on) ? ' tem' : ''}">${cols.map((c, i) => { const t = tot(c), e = eixo[i];
       return `<button class="col${e.on ? ' on' : ''}" ${e.at} ${dica(...c.dica)}>${t
