@@ -124,6 +124,18 @@ WHERE ped.pdc_in_codigo IS NULL                                  -- ainda sem pe
                     AND UPPER(k.soc_st_descricao) LIKE 'CANCELAMENTO DA LIBERA%'
                     AND k.soc_dt_emissao  >= l.soc_dt_emissao)
       )
+  -- cotação encerrada que gerou contrato (ou aditivo): item sem pedido nessa cotação virou contrato
+  AND NOT EXISTS (
+        SELECT 1
+          FROM est_cotacontrato cc
+          JOIN est_cotacoes ce
+            ON  ce.org_in_codigo    = isl.org_in_codigo
+            AND ce.ser_in_sequencia = isl.cot_ser_in_sequencia
+            AND ce.cot_in_codigo    = isl.cot_in_codigo
+         WHERE cc.cot_org_in_codigo = isl.org_in_codigo
+           AND cc.cot_in_codigo     = isl.cot_in_codigo
+           AND ce.cot_st_encerrado  = 'S'
+      )
   -- item cancelado ou reprovado na solicitação não entra
   AND NOT EXISTS (
         SELECT 1
