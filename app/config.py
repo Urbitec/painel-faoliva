@@ -61,6 +61,9 @@ ALERTAS_LINK = os.getenv("ALERTAS_LINK", "").strip()                  # link do 
 TI_PLANILHA_URL = os.getenv("TI_PLANILHA_URL", "").strip()
 TI_RECEITA_URL = os.getenv("TI_RECEITA_URL", "").strip()     # aba de receita bruta (Ano | Jan ... Dez), mesma planilha
 
+# Gestão de Itens / Suprimentos (app/gestao_itens.py): aba que o n8n alimenta com a view do MEGA, em CSV
+GESTAO_ITENS_PLANILHA_URL = os.getenv("GESTAO_ITENS_PLANILHA_URL", "").strip()
+
 PERFIS = {
     "admin": "Administrador",
     "editor": "Planejamento / Apontamento",

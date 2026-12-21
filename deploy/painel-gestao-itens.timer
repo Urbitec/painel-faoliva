@@ -1,0 +1,10 @@
+[Unit]
+Description=Painel F A Oliva - Gestão de Itens de hora em hora, em dia útil
+
+[Timer]
+# minuto 10: dá tempo do n8n terminar de gravar a aba (deixe o n8n rodar na hora cheia)
+OnCalendar=Mon..Fri *-*-* 07..19:10:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
