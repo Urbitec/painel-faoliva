@@ -261,6 +261,25 @@ def api_kv_apagar(request: Request, banco: str, store: str, chave: str):
     return {"ok": True}
 
 
+# ---------------- Gestão de Itens: botão "Atualizar do Mega" ----------------
+
+@app.get("/api/gestao-itens/atualizar")
+def api_gi_situacao(request: Request):
+    auth.exigir(request, renovar=False)
+    from . import gestao_itens
+    return gestao_itens.situacao()
+
+
+@app.post("/api/gestao-itens/atualizar")
+def api_gi_atualizar(request: Request):
+    u = auth.exigir(request)
+    from . import gestao_itens
+    if not kv.pode_gravar(u["perfil"], gestao_itens.BANCO):
+        raise HTTPException(403, "Seu perfil é somente leitura neste painel.")
+    log.info("gestão de itens: atualização do Mega pedida por %s", u["username"])
+    return gestao_itens.disparar(u["username"])
+
+
 # ---------------- PPS: backup das semanas congeladas ----------------
 
 @app.get("/api/pps/congelados")

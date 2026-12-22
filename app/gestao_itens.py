@@ -24,6 +24,11 @@ Diferenças em relação ao botão (por rodar de hora em hora, sem ninguém olha
 A chave de cada item é a mesma da tela: Projeto|RM|Codigo Item|Qt. Conv (repetidos ganham #2, #3... na ordem
 das linhas, por isso a view tem que vir sempre na mesma ordem: ORDER BY projeto, RM, sequência do item).
 
+Botão "Atualizar do Mega" da tela (POST /api/gestao-itens/atualizar): chama o Webhook do n8n
+(GESTAO_ITENS_N8N_URL, token GESTAO_ITENS_N8N_TOKEN), que regrava a aba, e só importa se ele responder 200.
+Um clique por vez para todos, no máximo um a cada 5 min, e nunca do minuto 59 ao 02 em dia útil das 7h às 19h
+(o n8n regrava sozinho na hora cheia). Botão e timer dividem uma trava em arquivo: não importam juntos.
+
     venv/bin/python -m app.gestao_itens              # importa agora
     venv/bin/python -m app.gestao_itens --simular    # mostra o que mudaria, sem gravar
     venv/bin/python -m app.gestao_itens --forcar     # aceita a planilha mesmo que tenha encolhido muito
@@ -32,9 +37,12 @@ import csv
 import io
 import re
 import sys
+import threading
+import time
 import unicodedata
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from . import config, kv
@@ -293,7 +301,38 @@ def _baixar(url: str) -> str:
         raise ErroImportacao(f"Não consegui baixar a planilha: {e}") from e
 
 
+@contextmanager
+def _exclusivo(espera: int = 180):
+    """Uma importação por vez entre processos: o timer do minuto 10 e o botão da tela (que inclui a regravação
+    da aba pelo n8n) não rodam juntos. Quem chega depois espera; passou do tempo, desiste sem gravar nada."""
+    try:
+        import fcntl
+    except ImportError:                           # Windows (só no desenvolvimento): sem trava entre processos
+        yield
+        return
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with open(config.DATA_DIR / "gestao_itens.lock", "w") as f:
+        fim = time.time() + espera
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.time() > fim:
+                    raise ErroImportacao("Outra importação da Gestão de Itens está rodando. Tente de novo em instantes.") from None
+                time.sleep(1)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def importar(forcar: bool = False, simular: bool = False, texto_csv: str | None = None, hoje: str | None = None) -> str:
+    with _exclusivo():
+        return _importar(forcar, simular, texto_csv, hoje)
+
+
+def _importar(forcar: bool = False, simular: bool = False, texto_csv: str | None = None, hoje: str | None = None) -> str:
     if texto_csv is None:
         if not config.GESTAO_ITENS_PLANILHA_URL:
             raise ErroImportacao("Preencha GESTAO_ITENS_PLANILHA_URL no .env.")
@@ -321,6 +360,81 @@ def importar(forcar: bool = False, simular: bool = False, texto_csv: str | None 
     if novo_aus != ausentes:
         kv.gravar(*ESTADO, [{"o": "s", "p": [], "v": novo_aus}], USUARIO, None)
     return txt if ops else "Nada mudou. " + txt
+
+
+# ------------------------------------------------------------------ botão "Atualizar do Mega" da tela
+
+INTERVALO_S = 5 * 60                             # entre um clique e outro (não pesar o Mega)
+_trava = threading.Lock()
+_estado = {"rodando": False, "etapa": None, "inicio": None, "fim": None, "ok": None, "msg": None, "quem": None}
+
+
+def bloqueio(agora: datetime | None = None) -> str | None:
+    """Em dia útil, das 7h às 19h, o n8n regrava a aba sozinho na hora cheia; duas gravações juntas duplicam itens
+    na planilha. Por isso o botão não começa do minuto 59 ao 02 dessas horas."""
+    a = agora or datetime.now(BRT)
+    if a.weekday() >= 5:
+        return None
+    if a.minute >= 59 and 6 <= a.hour <= 18:
+        h = a.hour + 1
+    elif a.minute <= 2 and 7 <= a.hour <= 19:
+        h = a.hour
+    else:
+        return None
+    return f"O Mega atualiza sozinho às {h}h. Clique de novo a partir de {h}:03."
+
+
+def _chamar_n8n():
+    """Pede ao n8n que rode a view e regrave a aba. Ele só responde quando a planilha terminou de gravar."""
+    if not config.GESTAO_ITENS_N8N_URL:
+        raise ErroImportacao("O botão ainda não foi configurado: falta GESTAO_ITENS_N8N_URL no .env do servidor.")
+    req = urllib.request.Request(config.GESTAO_ITENS_N8N_URL, data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json",
+                                          "X-Painel-Token": config.GESTAO_ITENS_N8N_TOKEN})
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r:
+            r.read()
+            if r.status != 200:
+                raise ErroImportacao(f"O n8n respondeu {r.status}. Nada foi importado.")
+    except urllib.error.HTTPError as e:
+        motivo = {403: "o token não confere (GESTAO_ITENS_N8N_TOKEN no .env do servidor)",
+                  500: "a consulta ao Mega falhou no n8n"}.get(e.code, f"o n8n respondeu {e.code}")
+        raise ErroImportacao(f"{motivo[0].upper()}{motivo[1:]}. Nada foi importado.") from e
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        raise ErroImportacao(f"O n8n não respondeu em 90 s ({e}). Nada foi importado.") from e
+
+
+def _rodar():
+    try:
+        _estado["etapa"] = "Aguardando outra importação"
+        with _exclusivo():
+            _estado["etapa"] = "Consultando o Mega"
+            _chamar_n8n()                         # só segue com 200
+            _estado["etapa"] = "Importando"
+            _estado.update(ok=True, msg=_importar())
+    except ErroImportacao as e:
+        _estado.update(ok=False, msg=str(e))
+    except Exception as e:  # noqa: BLE001  (o estado não pode ficar "rodando" para sempre)
+        _estado.update(ok=False, msg=f"Erro inesperado: {e}")
+    finally:
+        _estado.update(rodando=False, etapa=None, fim=time.time())
+
+
+def situacao() -> dict:
+    d = {k: v for k, v in _estado.items()}
+    d["espera"] = max(0, int(INTERVALO_S - (time.time() - _estado["inicio"]))) if _estado["inicio"] else 0
+    return d
+
+
+def disparar(quem: str, agora: datetime | None = None) -> dict:
+    """Começa a atualização em segundo plano (o proxy corta requisições longas). Um clique por vez, para todos."""
+    with _trava:
+        motivo = None if _estado["rodando"] else bloqueio(agora)
+        comecou = not _estado["rodando"] and not motivo and situacao()["espera"] == 0
+        if comecou:
+            _estado.update(rodando=True, etapa="Começando", inicio=time.time(), fim=None, ok=None, msg=None, quem=quem)
+            threading.Thread(target=_rodar, daemon=True).start()
+    return {**situacao(), "comecou": comecou, "bloqueio": motivo}
 
 
 if __name__ == "__main__":

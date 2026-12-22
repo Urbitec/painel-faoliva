@@ -63,6 +63,9 @@ TI_RECEITA_URL = os.getenv("TI_RECEITA_URL", "").strip()     # aba de receita br
 
 # Gestão de Itens / Suprimentos (app/gestao_itens.py): aba que o n8n alimenta com a view do MEGA, em CSV
 GESTAO_ITENS_PLANILHA_URL = os.getenv("GESTAO_ITENS_PLANILHA_URL", "").strip()
+# botão "Atualizar do Mega": Webhook do fluxo do n8n (roda a view e regrava a aba) e o token que ele confere
+GESTAO_ITENS_N8N_URL = os.getenv("GESTAO_ITENS_N8N_URL", "").strip()
+GESTAO_ITENS_N8N_TOKEN = os.getenv("GESTAO_ITENS_N8N_TOKEN", "").strip()
 
 PERFIS = {
     "admin": "Administrador",
