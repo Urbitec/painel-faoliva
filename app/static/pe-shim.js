@@ -18,10 +18,16 @@
 
   /* ---------------- utilidades ---------------- */
   function irLogin() { try { (window.top || window).location.href = '/login?motivo=expirou'; } catch (e) { location.href = '/login?motivo=expirou'; } }
+  function b64(buf) {
+    var u = new Uint8Array(buf), s = '';
+    for (var i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
   function enc(v) {
     if (v === undefined || typeof v === 'function') return null;
     if (v === null || typeof v !== 'object') return (typeof v === 'number' && !isFinite(v)) ? null : v;
     if (v instanceof Date) return { $d: isNaN(v) ? null : v.toISOString() };
+    if (v instanceof ArrayBuffer) return { $b: b64(v) };   // ex.: arquivo original anexado (Plano de Suprimentos)
     if (Array.isArray(v)) { var a = new Array(v.length); for (var i = 0; i < v.length; i++) a[i] = enc(v[i]); return a; }
     var o = {};
     for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k)) { var x = v[k]; if (x === undefined || typeof x === 'function') continue; o[k] = enc(x); }
@@ -32,6 +38,7 @@
     if (Array.isArray(v)) { var a = new Array(v.length); for (var i = 0; i < v.length; i++) a[i] = dec(v[i]); return a; }
     var ks = Object.keys(v);
     if (ks.length === 1 && ks[0] === '$d') return v.$d === null ? new Date(NaN) : new Date(v.$d);
+    if (ks.length === 1 && ks[0] === '$b' && typeof v.$b === 'string') return Uint8Array.from(atob(v.$b), function (c) { return c.charCodeAt(0); }).buffer;
     var o = {}; for (var j = 0; j < ks.length; j++) o[ks[j]] = dec(v[ks[j]]); return o;
   }
   function igual(a, b) {

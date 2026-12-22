@@ -63,6 +63,7 @@ novo = auth.autenticar("ninguem.aqui", "rede-ok")                               
 assert novo["perfil"] == "leitor" and U("ninguem.aqui")["nome"] == "Ninguem Aqui (AD)"
 assert all(acessos.nivel_painel(novo, p) == "leitor" for p in ("custo", "pps", "suprimentos", "ti"))
 assert acessos.areas_sem_acesso(novo) == {"comercial", "financeiro"}   # áreas fechadas: Sem acesso por padrão
+assert acessos.nivel_painel(novo, "todo") == "nenhum" and "todo" in acessos.paineis_sem_acesso(novo)   # Planning Board fechado
 acessos.salvar("ninguem.aqui", {"ativo": False}, "felipe.santos")
 assert "bloqueado" in erro(lambda: auth.autenticar("ninguem.aqui", "rede-ok"))
 assert "inválidos" in erro(lambda: auth.autenticar("ninguem.aqui", "errada"), auth.SenhaErrada)   # AD vem antes
@@ -73,7 +74,7 @@ auth._falhas.clear()
 
 # ---------- página Acessos
 L = acessos.listar()
-assert [m["id"] for m in L["modulos"]] == ["orcamento", "plan", "pps", "suprimentos", "gestaoitens", "maoobra", "diario", "ti", "comercial", "financeiro"]
+assert [m["id"] for m in L["modulos"]] == ["orcamento", "plan", "pps", "todo", "suprimentos", "gestaoitens", "maoobra", "diario", "ti", "comercial", "financeiro"]
 assert next(u for u in L["usuarios"] if u["username"] == "amanda.cicaglioni")["ultimo_login"]
 assert "Nível inválido" in erro(lambda: acessos.salvar("amanda.cicaglioni", {"niveis": {"ti": "editor"}}, "felipe.santos"), acessos.ErroAcesso)
 assert "próprio" in erro(lambda: acessos.salvar("felipe.santos", {"perfil": "leitor"}, "felipe.santos"), acessos.ErroAcesso)

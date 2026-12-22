@@ -13,6 +13,7 @@ como Somente leitura em tudo; para tirar, Bloqueado. Master (usuarios.perfil = '
 acessos, versões e painéis ocultos. O nível nos módulos é à parte, mesmo para o Master.
 
 Painel novo que não está em MODULOS: só leitura, e Master grava. Para liberar, inclua aqui.
+Planning Board ("todo") também fecha por padrão, mas o card de Planejamento continua.
 Painel novo em Comercial ou Financeiro: inclua em "paineis" e "bancos" do módulo ANTES de publicar
 (a publicação recusa painel dessas áreas que não está aqui, para os dados não ficarem abertos a todos).
 
@@ -37,6 +38,8 @@ MODULOS = [
      "paineis": ["plan"], "bancos": ["faoliva_planejamento"]},
     {"id": "pps", "nome": "Planejamento Semanal PPS", "area": "Planejamento", "editor": "Planejamento/Apontamento",
      "paineis": ["pps"], "bancos": ["faoliva-pps"]},
+    {"id": "todo", "nome": "Planning Board", "area": "Planejamento", "editor": None, "padrao": "nenhum",
+     "paineis": ["todo"], "bancos": ["faoliva_todo_planejamento"]},   # só a equipe de planejamento, liberada no Admin
     {"id": "suprimentos", "nome": "Plano de Suprimentos", "area": "Suprimentos/Contratos", "editor": "Preenchimento",
      "paineis": ["suprimentos", "controle"], "bancos": ["faoliva_controle_suprimentos", "faoliva_suprimentos"]},
     {"id": "gestaoitens", "nome": "Gestão de Itens", "area": "Suprimentos/Contratos", "editor": "Preenchimento",
