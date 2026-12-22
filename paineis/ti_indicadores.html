@@ -202,7 +202,9 @@ function desenhar(){
   const pa = String(ANO - 1), ate = ANO === ANOS[0] ? FIM.slice(5) : '12-31', temAnt = INI.slice(0, 7) <= pa + '-01';
   const gt = (a, t) => soma(D.filter(r => r.e.startsWith(a) && r.e.slice(5) <= ate && r.t === t));
   const peso = (t, nome, v) => kpi(`<i class="cor ${t}"></i>${nome}`, num(gt(ANO, t)), meio(pct(v) + ' do gasto de TI', temAnt && variacao(gt(ANO, t), gt(pa, t))));
-  const meta = a => { const l = MM.map(k => indice(a, k)).filter(Boolean); return [l.filter(x => x.p <= META).length, l.length]; }, [md, mn] = meta(ANO), [pd, pn] = meta(pa);
+  // receita bruta do ano e dos mesmos meses do ano anterior (só os meses que este ano já tem receita)
+  const mr = MM.filter(m => receita(ANO, m)), rec = a => mr.reduce((s, m) => s + receita(a, m), 0), r = rec(ANO), ra = rec(pa), vr = ra ? r / ra - 1 : null;
+  const varRec = vr == null ? '' : Math.abs(vr) < .005 ? `igual a ${pa}` : `<span class="${vr > 0 ? 'desce' : 'sobe'}">${vr > 0 ? '▲' : '▼'} ${pct(Math.abs(vr))}</span> vs. ${pa}`;   // receita subir é bom: verde
   $('tela').innerHTML = `<div class="g kpis">
     ${kpi('TI sobre a receita', i.ix ? pct(i.ix.p, 2) : '–', i.ix ? meio(`${i.ix.n} ${i.ix.n > 1 ? 'meses' : 'mês'} com receita`, contraMeta(i.ix.p))
       : 'Receita do ano ainda não lançada na planilha')}
@@ -211,7 +213,7 @@ function desenhar(){
     ${peso('S', 'Software', i.sw)}
     ${peso('H', 'Hardware', 1 - i.sw)}
     ${kpi('Média por mês', num(i.tot / i.meses), `em ${i.meses} ${i.meses > 1 ? 'meses' : 'mês'}`)}
-    ${kpi('Meses dentro da meta', mn ? `${md} <small>de ${mn}</small>` : '–', mn ? meio(`TI até ${pct(META)} da receita`, pn && `${pa}: ${pd} de ${pn}`) : 'Receita do ano ainda não lançada na planilha')}
+    ${kpi('Receita bruta', r ? num(r) : '–', r ? meio(`${mr.length} ${mr.length > 1 ? 'meses' : 'mês'}`, varRec) : 'Receita do ano ainda não lançada na planilha')}
   </div>
   <div id="rec">${telaRec()}</div>
   ${historico()}`;
