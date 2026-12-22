@@ -20,8 +20,8 @@ Para isso continuar funcionando sozinho, só peço que mantenham estes padrões
 
 3. **Login de administrador** no mesmo formato de hoje:
    `$('usuario').value.trim()===ADMIN_USER && $('senha').value===ADMIN_PASS`.
-   No servidor esse login é trocado pelo perfil Administrador do AD — a pessoa
-   nem vê a tela de senha.
+   No servidor esse login é trocado pelo acesso de Administrador daquele painel
+   (Admin → Acessos do portal) — a pessoa nem vê a tela de senha.
 
 4. **Planilha embutida no PPS:** quando a equipe estiver apontando pelo sistema,
    evitem mandar HTML com planilha PPS nova embutida — o PPS substitui os

@@ -268,7 +268,7 @@ function abrirArea(id){
   const cards = a.paineis.map(k => { const p = PANELS[k];
     return `<a class="card${p.oculto ? ' oculto' : ''}" href="#${k}" style="--c:${a.c};--t:${a.t}">
       <span class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[p.ico] || ICO.barras}</svg></span>
-      <span class="txt"><h3>${esc(p.nome)}</h3>${p.oculto ? '<p><span class="oc">Oculto · só administradores veem</span></p>' : ''}<p>${esc(p.desc)}</p>
+      <span class="txt"><h3>${esc(p.nome)}</h3>${p.oculto ? '<p><span class="oc">Oculto · só Master vê</span></p>' : ''}<p>${esc(p.desc)}</p>
         ${(p.tags||[]).length ? `<span class="tags">${p.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span>` : ''}</span>
       <span class="go" aria-hidden="true">→</span></a>`; }).join('');
   $('areaPage').innerHTML = `<nav class="trilha" aria-label="Você está em"><a href="#inicio">Todas as áreas</a><span aria-hidden="true">/</span><span>${esc(a.nome)}</span></nav>

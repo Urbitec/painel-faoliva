@@ -17,8 +17,9 @@ usuarios = Table(
     Column("username", String(100), primary_key=True),
     Column("nome", String(200)),
     Column("email", String(200)),
-    Column("perfil", String(20), nullable=False, default="leitor"),
+    Column("perfil", String(20), nullable=False, default="leitor"),   # admin = Master (abre o Admin do portal)
     Column("ativo", Boolean, nullable=False, default=True),
+    Column("senha_hash", String(200)),                     # vazio = ainda não criou a senha (primeiro acesso)
     Column("criado_em", DateTime, default=datetime.now),
     Column("ultimo_login", DateTime),
 )
@@ -53,11 +54,13 @@ kv_log = Table(
     Column("ops", BLOB),                            # JSON gzip das alterações
 )
 
-# Quem pode gravar em cada banco: 'admin' ou 'editor'
-politica = Table(
-    "politica", meta,
-    Column("banco", String(100), primary_key=True),
-    Column("perfil_minimo", String(20), nullable=False, default="admin"),
+# Nível de cada pessoa em cada módulo (app/acessos.py): leitor | editor | admin. Sem linha = leitor.
+acessos = Table(
+    "acessos", meta,
+    Column("username", String(100), primary_key=True),
+    Column("modulo", String(30), primary_key=True),
+    Column("nivel", String(10), nullable=False),
+    mysql_engine="InnoDB",
 )
 
 # Versões publicadas do pacote HTML
@@ -189,12 +192,11 @@ def _colunas_novas():
             c.execute(text("ALTER TABLE paineis ADD COLUMN oculto_por VARCHAR(100) NULL"))
         if "oculto_em" not in cols:
             c.execute(text("ALTER TABLE paineis ADD COLUMN oculto_em DATETIME NULL"))
+    if "senha_hash" not in {c["name"] for c in inspect(engine).get_columns("usuarios")}:
+        with engine.begin() as c:
+            c.execute(text("ALTER TABLE usuarios ADD COLUMN senha_hash VARCHAR(200) NULL"))
 
 
 def init():
     meta.create_all(engine)
     _colunas_novas()
-    with engine.begin() as c:
-        for banco, perfil in config.POLITICA_INICIAL.items():
-            if not c.execute(politica.select().where(politica.c.banco == banco)).first():
-                c.execute(politica.insert().values(banco=banco, perfil_minimo=perfil))

@@ -1,6 +1,6 @@
 """Painel F A Oliva.
 
-Portal dos painéis da Engenharia com login do AD e dados guardados no servidor.
+Portal dos painéis da Engenharia com login próprio, acesso por módulo e dados guardados no servidor.
 """
 import json
 import logging
@@ -17,17 +17,15 @@ from sqlalchemy import desc, func, select
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, bundle, config, congelados, kv, modulos
-from .db import init, kv as kv_t, kv_log, politica, usuarios, engine
+from . import acessos, auth, bundle, config, congelados, kv, modulos
+from .db import init, kv as kv_t, kv_log, engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("painel")
 
 # Com a chave padrão qualquer um forja o cookie de sessão (e entra como admin).
-if config.AUTH_MODE != "dev" and config.SECRET_KEY in ("", "troque-esta-chave", "TROCAR"):
+if config.SECRET_KEY in ("", "troque-esta-chave", "TROCAR"):
     raise RuntimeError("Defina SECRET_KEY no .env (python3 -c \"import secrets;print(secrets.token_hex(32))\").")
-if config.AUTH_MODE == "dev":
-    log.warning("AUTH_MODE=dev: qualquer senha entra. Nunca use no servidor.")
 
 MAX_CORPO = 64 * 1024 * 1024   # maior gravação aceita (já descompactada)
 # o Windows pode registrar .js como text/plain e, com nosniff, o navegador recusa os scripts
@@ -161,12 +159,14 @@ def logo():
 @app.post("/api/login")
 def api_login(request: Request, dados: dict = Body(...)):
     try:
-        u = auth.autenticar(dados.get("username", ""), dados.get("senha", ""))
+        u = auth.autenticar(dados.get("username", ""), dados.get("senha", ""), dados.get("confirmar"))
+    except auth.PrimeiroAcesso as e:
+        raise HTTPException(409, str(e)) from e
     except auth.ErroLogin as e:
         log.info("login recusado: %s (%s)", dados.get("username"), e)
         raise HTTPException(401, str(e)) from e
     auth.abrir_sessao(request, u)
-    log.info("login: %s (%s)", u["username"], u["perfil"])
+    log.info("login: %s%s", u["username"], " (Master)" if u["perfil"] == "admin" else "")
     return {"ok": True, "nome": u["nome"]}
 
 
@@ -182,21 +182,24 @@ def api_me(request: Request):
 
 
 @app.get("/api/boot.js", include_in_schema=False)
-def boot_js(request: Request):
+def boot_js(request: Request, p: str = ""):
+    """p = painel (o servidor põe ?p=<painel> ao servir /p/<painel>). Sem p = portal: admin() é o Master."""
     u = auth.usuario_atual(request, renovar=False)
     if not u:
         js = "window.__PE=null;try{(window.top||window).location.href='/login?motivo=expirou';}catch(e){}"
         return Response(js, media_type="application/javascript")
-    pol = kv.politicas()
+    master = u["perfil"] == "admin"
+    nivel = acessos.nivel_painel(u, p) if p else ("admin" if master else "leitor")
     dados = {
-        "usuario": u["username"], "nome": u["nome"], "perfil": u["perfil"],
-        "perfilNome": config.PERFIS.get(u["perfil"], u["perfil"]),
-        "politica": pol, "inatividadeMin": config.INATIVIDADE_MIN,
+        "usuario": u["username"], "nome": u["nome"], "master": master, "painel": p,
+        "perfil": nivel, "nivel": nivel,          # perfil: nome antigo, painéis mais velhos leem este
+        "perfilNome": "Master" if master else "",
+        "avisarLeitura": p == "pps",              # o PPS deixa digitar sem permissão; os outros já travam a edição
+        "inatividadeMin": config.INATIVIDADE_MIN,
     }
     js = ("window.__PE=" + json.dumps(dados, ensure_ascii=False) + ";"
-          "window.__PE.admin=function(){return window.__PE.perfil==='admin';};"
-          "window.__PE.podeGravar=function(b){var p=window.__PE.perfil;if(p==='admin')return true;"
-          "return p==='editor'&&window.__PE.politica[b]==='editor';};")
+          "window.__PE.admin=function(){return window.__PE.nivel==='admin';};"
+          "window.__PE.podeGravar=function(){return window.__PE.nivel!=='leitor';};")
     return Response(js, media_type="application/javascript")
 
 
@@ -237,10 +240,11 @@ async def api_kv_gravar(request: Request):
     if not (banco and store and chave is not None) or not isinstance(ops, list) or not all(isinstance(o, dict) for o in ops):
         raise HTTPException(400, "Requisição inválida.")
     chave = str(chave)
-    if not kv.pode_gravar(u["perfil"], banco):
-        raise HTTPException(403, "Seu perfil é somente leitura neste painel.")
-    if u["perfil"] != "admin" and any(not o.get("p") for o in ops) and kv.existe(banco, store, chave):
-        raise HTTPException(403, "Substituir a base inteira é só para o administrador.")
+    nivel = acessos.nivel_banco(u, banco)
+    if nivel == "leitor":
+        raise HTTPException(403, "Seu acesso a este painel é somente leitura.")
+    if nivel != "admin" and any(not o.get("p") for o in ops) and kv.existe(banco, store, chave):
+        raise HTTPException(403, "Substituir a base inteira é só para o Administrador do painel.")
     if not ops:
         _, ver = kv.ler(banco, store, chave)
         return {"versao": ver, "outros": False}
@@ -255,8 +259,8 @@ async def api_kv_gravar(request: Request):
 @app.delete("/api/kv")
 def api_kv_apagar(request: Request, banco: str, store: str, chave: str):
     u = auth.exigir(request)
-    if u["perfil"] != "admin":
-        raise HTTPException(403, "Só o administrador pode apagar a base.")
+    if acessos.nivel_banco(u, banco) != "admin":
+        raise HTTPException(403, "Só o Administrador do painel pode apagar a base.")
     kv.apagar(banco, store, chave, u["username"])
     return {"ok": True}
 
@@ -274,13 +278,20 @@ def api_gi_situacao(request: Request):
 def api_gi_atualizar(request: Request):
     u = auth.exigir(request)
     from . import gestao_itens
-    if not kv.pode_gravar(u["perfil"], gestao_itens.BANCO):
-        raise HTTPException(403, "Seu perfil é somente leitura neste painel.")
+    if acessos.nivel_painel(u, "gestaoitens") == "leitor":
+        raise HTTPException(403, "Seu acesso a este painel é somente leitura.")
     log.info("gestão de itens: atualização do Mega pedida por %s", u["username"])
     return gestao_itens.disparar(u["username"])
 
 
 # ---------------- PPS: backup das semanas congeladas ----------------
+
+def _admin_pps(request: Request) -> dict:
+    u = auth.exigir(request)
+    if acessos.nivel_painel(u, "pps") != "admin":
+        raise HTTPException(403, "Só o Administrador do PPS pode restaurar.")
+    return u
+
 
 @app.get("/api/pps/congelados")
 def api_congelados(request: Request, chave: str):
@@ -318,7 +329,7 @@ def api_congelado_completo(cid: int, request: Request):
 
 @app.post("/api/pps/congelados/{cid}/restaurar")
 def api_congelado_restaurar(cid: int, request: Request):
-    u = auth.exigir(request, "admin")
+    u = _admin_pps(request)
     try:
         return congelados.restaurar_congelado(cid, u["username"])
     except LookupError as e:
@@ -347,7 +358,7 @@ def api_restauracao_antes(rid: int, request: Request):
 
 @app.post("/api/pps/restauracoes/{rid}/desfazer")
 def api_restauracao_desfazer(rid: int, request: Request):
-    u = auth.exigir(request, "admin")
+    u = _admin_pps(request)
     try:
         return congelados.desfazer_restauracao(rid, u["username"])
     except LookupError as e:
@@ -362,47 +373,31 @@ def _admin(request: Request):
     return auth.exigir(request, "admin")
 
 
-@app.get("/api/admin/usuarios")
-def adm_usuarios(request: Request):
+@app.get("/api/admin/acessos")
+def adm_acessos(request: Request):
     _admin(request)
-    with engine.connect() as c:
-        rows = c.execute(select(usuarios).order_by(usuarios.c.nome)).mappings().all()
-    return {"usuarios": [dict(r) for r in rows], "perfis": config.PERFIS}
+    return acessos.listar()
 
 
-@app.patch("/api/admin/usuarios/{username}")
-def adm_usuario_alterar(username: str, request: Request, dados: dict = Body(...)):
+@app.put("/api/admin/acessos/{username}")
+def adm_acesso_salvar(username: str, request: Request, dados: dict = Body(...)):
     eu = _admin(request)
-    valores = {}
-    if "perfil" in dados:
-        if dados["perfil"] not in config.PERFIS:
-            raise HTTPException(400, "Perfil inválido.")
-        if username == eu["username"] and dados["perfil"] != "admin":
-            raise HTTPException(400, "Você não pode tirar o seu próprio acesso de administrador.")
-        valores["perfil"] = dados["perfil"]
-    if "ativo" in dados:
-        if username == eu["username"] and not dados["ativo"]:
-            raise HTTPException(400, "Você não pode bloquear o seu próprio usuário.")
-        valores["ativo"] = bool(dados["ativo"])
-    if valores:
-        with engine.begin() as c:
-            c.execute(usuarios.update().where(usuarios.c.username == username).values(**valores))
+    try:
+        acessos.salvar(username, dados, eu["username"])
+    except acessos.ErroAcesso as e:
+        raise HTTPException(400, str(e)) from e
+    log.info("acessos: %s alterou %s: %s", eu["username"], username, json.dumps(dados, ensure_ascii=False))
     return {"ok": True}
 
 
-@app.post("/api/admin/usuarios")
-def adm_usuario_novo(request: Request, dados: dict = Body(...)):
-    """Pré-cadastra um usuário do AD com um perfil (antes do 1º login)."""
-    _admin(request)
-    un = (dados.get("username") or "").strip().lower()
-    perfil = dados.get("perfil", "leitor")
-    if not un or perfil not in config.PERFIS:
-        raise HTTPException(400, "Informe o usuário da rede e o perfil.")
-    with engine.begin() as c:
-        if c.execute(select(usuarios.c.username).where(usuarios.c.username == un)).first():
-            c.execute(usuarios.update().where(usuarios.c.username == un).values(perfil=perfil, ativo=True))
-        else:
-            c.execute(usuarios.insert().values(username=un, nome=dados.get("nome") or un, perfil=perfil, ativo=True))
+@app.delete("/api/admin/acessos/{username}/senha")
+def adm_acesso_senha(username: str, request: Request):
+    eu = _admin(request)
+    try:
+        acessos.apagar_senha(username)
+    except acessos.ErroAcesso as e:
+        raise HTTPException(404, str(e)) from e
+    log.info("acessos: %s apagou a senha de %s", eu["username"], username)
     return {"ok": True}
 
 
@@ -470,30 +465,6 @@ def adm_alertas_rodar(request: Request, dados: dict = Body(default={})):
     if not r["simulacao"]:
         log.info("alertas rodados por %s: %s enviados, %s erros", u["username"], r["enviados"], r["erros"])
     return r
-
-
-@app.get("/api/admin/politica")
-def adm_politica(request: Request):
-    _admin(request)
-    with engine.connect() as c:
-        bancos = [r.banco for r in c.execute(select(kv_t.c.banco).distinct()).all()]
-    pol = kv.politicas()
-    todos = sorted(set(bancos) | set(pol))
-    return [{"banco": b, "perfil_minimo": pol.get(b, "admin")} for b in todos]
-
-
-@app.put("/api/admin/politica")
-def adm_politica_salvar(request: Request, dados: dict = Body(...)):
-    _admin(request)
-    b, p = dados.get("banco"), dados.get("perfil_minimo")
-    if not b or p not in ("admin", "editor"):
-        raise HTTPException(400, "Dados inválidos.")
-    with engine.begin() as c:
-        if c.execute(select(politica).where(politica.c.banco == b)).first():
-            c.execute(politica.update().where(politica.c.banco == b).values(perfil_minimo=p))
-        else:
-            c.execute(politica.insert().values(banco=b, perfil_minimo=p))
-    return {"ok": True}
 
 
 @app.get("/api/admin/atividade")

@@ -1,5 +1,12 @@
-"""Login com usuário e senha da rede (AD) + sessão com tempo de inatividade."""
+"""Login com usuário e senha do próprio Painel + sessão com tempo de inatividade.
+
+Só entra quem está cadastrado (Admin > Acessos). No primeiro acesso a pessoa cria a senha; se esquecer,
+um Master apaga a senha em Admin > Acessos e ela cria outra no próximo login.
+"""
+import hashlib
+import hmac
 import logging
+import os
 import time
 from datetime import datetime
 
@@ -11,9 +18,10 @@ from .db import engine, usuarios
 
 log = logging.getLogger("painel.auth")
 
-ORDEM = {"leitor": 0, "editor": 1, "admin": 2}
+ORDEM = {"leitor": 0, "admin": 2}   # perfil global: admin = Master
+SENHA_MIN = 8
 
-# Tentativas de login erradas por usuário: freia quem chuta senha e evita travar a conta no AD.
+# Tentativas de login erradas por usuário: freia quem chuta senha.
 # Fica na memória do processo: o serviço roda com 1 worker. Se aumentar os workers, o limite multiplica —
 # aí o contador precisa ir para o banco.
 TENTATIVAS_MAX, JANELA_S = 5, 15 * 60
@@ -38,87 +46,67 @@ class SenhaErrada(ErroLogin):
     pass
 
 
-def _ldap_autenticar(username: str, senha: str) -> dict:
-    """Faz bind no AD com o usuário e devolve nome/e-mail/grupos. Levanta ErroLogin se falhar."""
-    from ldap3 import SIMPLE, Connection, Server
-    from ldap3.core.exceptions import LDAPException
-    from ldap3.utils.conv import escape_filter_chars
+class PrimeiroAcesso(ErroLogin):
+    """A pessoa ainda não tem senha: a tela pede para repetir a senha digitada e cria."""
 
-    if not senha:
-        raise ErroLogin("Informe a senha.")
-    upn = f"{username}@{config.LDAP_DOMAIN}"
+
+def _scrypt(senha: str, sal: bytes) -> bytes:
+    return hashlib.scrypt(senha.encode("utf-8"), salt=sal, n=2 ** 14, r=8, p=1, dklen=32)
+
+
+def hash_senha(senha: str) -> str:
+    sal = os.urandom(16)
+    return f"scrypt${sal.hex()}${_scrypt(senha, sal).hex()}"
+
+
+def confere_senha(senha: str, guardado: str) -> bool:
     try:
-        srv = Server(config.LDAP_SERVER, get_info=None, connect_timeout=5)
-        con = Connection(srv, user=upn, password=senha, authentication=SIMPLE, receive_timeout=10)
-        if not con.bind():
-            raise SenhaErrada("Usuário ou senha inválidos.")
-        con.search(config.LDAP_BASE_DN,
-                   f"(&(objectClass=user)(sAMAccountName={escape_filter_chars(username)}))",
-                   attributes=["displayName", "mail", "memberOf", "userAccountControl"])
-        if not con.entries:
-            raise ErroLogin("Usuário não encontrado no AD.")
-        e = con.entries[0]
-        uac = int(e.userAccountControl.value or 0)
-        if uac & 2:
-            raise ErroLogin("Usuário desativado no AD.")
-        grupos = [str(g) for g in (e.memberOf.values if e.memberOf else [])]
-        con.unbind()
-    except ErroLogin:
-        raise
-    except LDAPException as ex:
-        log.exception("Erro LDAP")
-        raise ErroLogin("Não foi possível falar com o AD. Tente de novo ou chame a TI.") from ex
-
-    def no_grupo(cn: str) -> bool:
-        cn = cn.lower()
-        return any(g.lower().startswith(f"cn={cn},") for g in grupos)
-
-    if config.LDAP_GRUPO_ACESSO and not no_grupo(config.LDAP_GRUPO_ACESSO):
-        raise ErroLogin("Seu usuário não tem acesso ao Painel F A Oliva. Fale com a TI.")
-    return {
-        "nome": str(e.displayName.value or username),
-        "email": str(e.mail.value or ""),
-        "admin_ad": bool(config.LDAP_GRUPO_ADMIN and no_grupo(config.LDAP_GRUPO_ADMIN)),
-    }
+        tipo, sal, h = guardado.split("$")
+        return tipo == "scrypt" and hmac.compare_digest(_scrypt(senha, bytes.fromhex(sal)).hex(), h)
+    except ValueError:
+        return False
 
 
-def autenticar(username: str, senha: str) -> dict:
-    username = (username or "").strip().lower()
-    if "\\" in username:
-        username = username.split("\\", 1)[1]
-    if "@" in username:
-        username = username.split("@", 1)[0]
+def normalizar(username) -> str:
+    un = str(username or "").strip().lower()
+    if "\\" in un:
+        un = un.split("\\", 1)[1]
+    return un.split("@", 1)[0]
+
+
+def autenticar(username, senha, confirmar=None) -> dict:
+    """confirmar: só no primeiro acesso (a senha repetida). Levanta PrimeiroAcesso se faltar."""
+    username = normalizar(username)
+    senha = senha if isinstance(senha, str) else ""
     if not username or len(username) > 100:
         raise ErroLogin("Informe o usuário.")
     if len(_recentes(username)) >= TENTATIVAS_MAX:
         raise ErroLogin("Muitas tentativas erradas. Espere 15 minutos e tente de novo.")
-
-    if config.AUTH_MODE == "dev":
-        info = {"nome": username.title(), "email": "", "admin_ad": False}
-    else:
-        try:
-            info = _ldap_autenticar(username, senha)
-        except SenhaErrada:
-            _falhas.setdefault(username, []).append(time.time())
-            raise
-        _falhas.pop(username, None)
-
     with engine.begin() as c:
         u = c.execute(select(usuarios).where(usuarios.c.username == username)).mappings().first()
-        perfil_ini = "admin" if (username in config.ADMIN_USERS or info["admin_ad"]) else config.PERFIL_PADRAO
-        if not u:
-            c.execute(usuarios.insert().values(username=username, nome=info["nome"], email=info["email"],
-                                               perfil=perfil_ini, ativo=True, ultimo_login=datetime.now()))
-            perfil = perfil_ini
+        if not u or not u["ativo"]:
+            raise ErroLogin("Este usuário não tem acesso ao Painel F A Oliva. Fale com a TI.")
+        if not u["senha_hash"]:
+            if confirmar is None:
+                raise PrimeiroAcesso("Primeiro acesso: a senha que você digitou será a sua senha do Painel.")
+            if len(senha) < SENHA_MIN:
+                raise ErroLogin(f"A senha precisa ter pelo menos {SENHA_MIN} caracteres.")
+            if len(senha) > 200:
+                raise ErroLogin("Senha longa demais.")
+            if senha != confirmar:
+                raise ErroLogin("As duas senhas não são iguais. Digite de novo.")
+            # só grava se ninguém criou a senha no meio-tempo
+            if not c.execute(usuarios.update().where(usuarios.c.username == username, usuarios.c.senha_hash.is_(None))
+                             .values(senha_hash=hash_senha(senha), ultimo_login=datetime.now())).rowcount:
+                raise ErroLogin("A senha deste usuário acabou de ser criada. Entre com ela.")
+            log.info("primeiro acesso: %s criou a senha", username)
         else:
-            if not u["ativo"]:
-                raise ErroLogin("Seu acesso ao Painel F A Oliva foi bloqueado. Fale com a TI.")
-            perfil = u["perfil"]
-            if perfil_ini == "admin" and perfil != "admin":
-                perfil = "admin"
-            c.execute(usuarios.update().where(usuarios.c.username == username).values(
-                nome=info["nome"], email=info["email"] or u["email"], perfil=perfil, ultimo_login=datetime.now()))
-    return {"username": username, "nome": info["nome"], "perfil": perfil}
+            if not senha or len(senha) > 200 or not confere_senha(senha, u["senha_hash"]):
+                _falhas.setdefault(username, []).append(time.time())
+                raise SenhaErrada("Usuário ou senha inválidos.")
+            _falhas.pop(username, None)
+            c.execute(usuarios.update().where(usuarios.c.username == username).values(ultimo_login=datetime.now()))
+    return {"username": username, "nome": u["nome"] or username, "perfil": u["perfil"]}
 
 
 # ---------- sessão ----------

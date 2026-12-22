@@ -304,7 +304,10 @@ def ler(key: str):
         arq = pasta(key) / f"{r.numero}.html"
         if not arq.exists():
             return None, None
-        _cache[ch] = arq.read_text(encoding="utf-8").replace("__V__", f"{key}{r.numero}").encode("utf-8")
+        # ?p=: o boot.js diz o nível da pessoa neste painel (o iframe srcdoc não tem endereço próprio)
+        _cache[ch] = (arq.read_text(encoding="utf-8").replace("__V__", f"{key}{r.numero}")
+                      .replace('/api/boot.js"', f'/api/boot.js?p={key}"').replace("/api/boot.js'", f"/api/boot.js?p={key}'")
+                      .encode("utf-8"))
     return _cache[ch], f'"{key}-{r.versao_id}"'
 
 

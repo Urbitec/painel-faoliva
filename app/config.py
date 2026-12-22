@@ -28,25 +28,9 @@ INATIVIDADE_MIN = int(os.getenv("INATIVIDADE_MIN", "30"))     # desloga quem fic
 SESSAO_MAX_HORAS = int(os.getenv("SESSAO_MAX_HORAS", "12"))   # limite absoluto da sessão
 COOKIE_SEGURO = _bool("COOKIE_SEGURO", True)                   # True quando acessado por HTTPS (NPM)
 
-# AD / LDAP
-AUTH_MODE = os.getenv("AUTH_MODE", "ldap")                     # ldap | dev (dev = aceita qualquer senha, só para teste local)
-LDAP_SERVER = os.getenv("LDAP_SERVER", "ldap://FAO1AD01")
-LDAP_DOMAIN = os.getenv("LDAP_DOMAIN", "grupo.local")
-LDAP_BASE_DN = os.getenv("LDAP_BASE_DN", "DC=grupo,DC=local")
-LDAP_GRUPO_ACESSO = os.getenv("LDAP_GRUPO_ACESSO", "")         # opcional: CN do grupo que pode entrar
-LDAP_GRUPO_ADMIN = os.getenv("LDAP_GRUPO_ADMIN", "")           # opcional: CN do grupo que vira admin
-
-# Perfis
-ADMIN_USERS = _lista("ADMIN_USERS")                            # usuários do AD que são admin desde o início
-PERFIL_PADRAO = os.getenv("PERFIL_PADRAO", "leitor")           # perfil de quem entra pela 1ª vez
-
 # Arquivos
 DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
 STATIC_DIR = BASE_DIR / "app" / "static"
-
-# Bancos (IndexedDB) que o perfil "editor" pode gravar. Os demais só admin.
-# Pode ser alterado na tela de admin; isto é só o valor inicial.
-POLITICA_INICIAL = {"faoliva-pps": "editor"}
 
 # Alertas por e-mail do Plano de Suprimentos (app/alertas.py). O envio é feito por um Apps Script (deploy/alertas-apps-script.gs).
 ALERTAS_URL = os.getenv("ALERTAS_URL", "").strip()                    # URL /exec do Apps Script publicado como app da Web
@@ -66,9 +50,3 @@ GESTAO_ITENS_PLANILHA_URL = os.getenv("GESTAO_ITENS_PLANILHA_URL", "").strip()
 # botão "Atualizar do Mega": Webhook do fluxo do n8n (roda a view e regrava a aba) e o token que ele confere
 GESTAO_ITENS_N8N_URL = os.getenv("GESTAO_ITENS_N8N_URL", "").strip()
 GESTAO_ITENS_N8N_TOKEN = os.getenv("GESTAO_ITENS_N8N_TOKEN", "").strip()
-
-PERFIS = {
-    "admin": "Administrador",
-    "editor": "Planejamento / Apontamento",
-    "leitor": "Somente leitura",
-}

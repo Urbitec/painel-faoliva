@@ -1,7 +1,7 @@
 """Ajustes que o servidor aplica no HTML de cada painel antes de publicar.
 
-Liga o armazenamento ao servidor, troca o login fixo "Admin" pelo perfil do AD e usa as
-bibliotecas locais. Quem monta os painéis não precisa mudar nada no jeito de trabalhar.
+Liga o armazenamento ao servidor, troca o login fixo "Admin" pelo nível da pessoa no painel
+(Admin > Acessos) e usa as bibliotecas locais. Quem monta os painéis não precisa mudar nada no jeito de trabalhar.
 (A publicação em si fica em modulos.py; a tabela "versoes" só é lida na migração.)
 """
 import base64
@@ -25,6 +25,11 @@ RX_ADMIN_REACT = re.compile(
     r"""[\w$.]+\s*===?\s*(['"])Admin\1\s*&&\s*[\w$.]+\s*===?\s*(['"])or(?:ç|c)amento\2"""
 )
 RX_ADMIN_PASS = re.compile(r"""ADMIN_PASS\s*=\s*(["'])[^"']*\1""")
+# Plano de Suprimentos / Gestão de Itens: quem tem "Preenchimento" no portal entra no painel como o perfil
+# que preenche (sup / comp), sem a senha interna do painel. Vai no começo de restaurarSessao().
+RX_RESTAURAR = re.compile(r"""function restaurarSessao\(\)\s*\{(?=\s*let u = null; try \{ u = JSON\.parse\(sessionStorage\.getItem\('(faoliva_\w+_user)'\))""")
+PERFIL_PREENCHE = {"faoliva_sup_user": "sup", "faoliva_gi_user": "comp"}
+RX_MODO_TESTE = re.compile(r"\bconst MODO_TESTE\s*=\s*true\b")   # Gestão de Itens: "todo mundo é admin" (fase de testes)
 RX_CDN = re.compile(r"""https://cdnjs\.cloudflare\.com/ajax/libs/([\w.\-]+)/([\w.\-]+)/([\w.\-]+\.js)""")
 
 # textos que falavam "neste navegador" e agora o dado fica no servidor
@@ -54,16 +59,27 @@ def _vendor_url(m: re.Match) -> str:
     return f"/static/vendor/{nome}/{ver}/{arq}" if local.exists() else m.group(0)
 
 
+def _restaurar_preenche(m: re.Match) -> str:
+    perfil = PERFIL_PREENCHE.get(m.group(1))
+    if not perfil:
+        return m.group(0)
+    return (m.group(0) + " if (window.__PE && window.__PE.nivel === 'editor'){ entrar({ id:window.__PE.usuario, "
+            f"nome:window.__PE.nome, perfil:'{perfil}', obras:null }}); return; }}")
+
+
 def preparar_painel(html: str) -> tuple[str, dict]:
     info = {}
     html, n = RX_ADMIN.subn("(window.__PE&&window.__PE.admin())", html)
     html, n2 = RX_ADMIN_REACT.subn("(window.__PE&&window.__PE.admin())", html)
     n += n2
-    # arquivo que saiu do servidor (app.exportar) e voltou: mesmo login pelo AD
+    # arquivo que saiu do servidor (app.exportar) e voltou: mesmo login pelo portal
     html = html.replace("(window.__PE!==undefined?!!(window.__PE&&window.__PE.admin()):true)", "(window.__PE&&window.__PE.admin())")
     info["login_admin_trocado"] = n or int("(window.__PE&&window.__PE.admin())" in html   # arquivo que já passou pelo servidor
-                                           or "window.__PE !== undefined" in html)        # painel que já usa o perfil do AD
+                                           or "window.__PE !== undefined" in html)        # painel que já usa o login do portal
     html = RX_ADMIN_PASS.sub("ADMIN_PASS=''", html)
+    if "__PE.nivel === 'editor'" not in html:
+        html, info["preenchimento"] = RX_RESTAURAR.subn(_restaurar_preenche, html)
+    html, info["modo_teste_desligado"] = RX_MODO_TESTE.subn("const MODO_TESTE = false", html)
     html, n = RX_CDN.subn(_vendor_url, html)
     info["bibliotecas_locais"] = n
     for a, b in TEXTOS:

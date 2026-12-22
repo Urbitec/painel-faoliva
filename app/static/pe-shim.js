@@ -7,7 +7,7 @@
  *  - put  -> manda só o que mudou (merge por campo: dois usuários apontando
  *            itens diferentes ao mesmo tempo não se apagam)
  *  - de tempos em tempos confere se outra pessoa alterou e avisa o painel
- *  - o login "Admin" dos painéis passa a usar o perfil do AD
+ *  - o login "Admin" dos painéis passa a usar o nível da pessoa neste painel (Admin > Acessos)
  */
 (function () {
   'use strict';
@@ -156,8 +156,8 @@
     if (e.inflight || !e.dirty) return;
     if (!PE.podeGravar(e.banco)) {
       e.dirty = false;
-      if (PE.politica[e.banco] === 'editor' && !avisouLeitura[e.banco]) {
-        avisouLeitura[e.banco] = 1; status('Seu perfil é somente leitura: alterações não são salvas', 'erro', 6000);
+      if (PE.avisarLeitura && !avisouLeitura[e.banco]) {
+        avisouLeitura[e.banco] = 1; status('Seu acesso a este painel é somente leitura: alterações não são salvas', 'erro', 6000);
       }
       return;
     }
@@ -294,7 +294,7 @@
   try { Object.defineProperty(window, 'indexedDB', { configurable: true, enumerable: true, get: function () { return fake; } }); }
   catch (e) { window.indexedDB = fake; }
 
-  /* ---------------- login "Admin" dos painéis -> perfil do AD ---------------- */
+  /* ---------------- login "Admin" dos painéis -> nível da pessoa no painel ---------------- */
   var vistos = new WeakMap();
   function visivel(el) { return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); }
   function tratarLogins() {
@@ -314,7 +314,7 @@
         form.setAttribute('data-pe', '1');
         var aviso = document.createElement('div');
         aviso.style.cssText = 'padding:12px 14px;border-radius:8px;background:#FFF3DC;color:#8A5A00;font:600 13px "Segoe UI",Roboto,Arial,sans-serif;line-height:1.5';
-        aviso.textContent = 'Esta área é só para administradores do Painel F A Oliva (perfil Administrador no portal). Se precisar de acesso, fale com a TI.';
+        aviso.textContent = 'Esta área é só para quem é Administrador deste painel. Se precisar de acesso, fale com a TI.';
         form.style.display = 'none'; form.parentNode.insertBefore(aviso, form);
       }
     }

@@ -1,0 +1,215 @@
+"""Acessos por módulo (planilha "Acessos Portal FA").
+
+Cada pessoa tem um nível em cada módulo da planilha:
+    leitor  Somente leitura
+    editor  Preenchimento (Plano de Suprimentos e Gestão de Itens) ou Planejamento/Apontamento (PPS)
+    admin   Administrador do módulo (atualiza a base, apaga, restaura)
+Sem linha na tabela = leitor. Master (usuarios.perfil = 'admin') abre o Admin do portal:
+acessos, versões e painéis ocultos. O nível nos módulos é à parte, mesmo para o Master.
+
+Painel novo que não está em MODULOS: só leitura, e Master grava. Para liberar, inclua aqui.
+
+Carga da planilha (troca os níveis de quem está nela e bloqueia quem não está):
+    venv/bin/python -m app.acessos carregar deploy/acessos_planilha.csv --simular
+    venv/bin/python -m app.acessos carregar deploy/acessos_planilha.csv
+"""
+import csv
+import re
+import sys
+from datetime import datetime
+
+from sqlalchemy import select
+
+from .db import acessos as A, engine, usuarios as U
+
+MODULOS = [
+    {"id": "orcamento", "nome": "3 quadros", "area": "Orçamento/Custo", "editor": None,
+     "paineis": ["custo", "fluxo", "comparativo"],
+     "bancos": ["faoliva-custo", "faoliva-painel", "faoliva-comparativo-bd", "faoliva-fluxo-base"]},
+    {"id": "plan", "nome": "Painel de Planejamento", "area": "Planejamento", "editor": None,
+     "paineis": ["plan"], "bancos": ["faoliva_planejamento"]},
+    {"id": "pps", "nome": "Planejamento Semanal PPS", "area": "Planejamento", "editor": "Planejamento/Apontamento",
+     "paineis": ["pps"], "bancos": ["faoliva-pps"]},
+    {"id": "suprimentos", "nome": "Plano de Suprimentos", "area": "Suprimentos/Contratos", "editor": "Preenchimento",
+     "paineis": ["suprimentos", "controle"], "bancos": ["faoliva_controle_suprimentos", "faoliva_suprimentos"]},
+    {"id": "gestaoitens", "nome": "Gestão de Itens", "area": "Suprimentos/Contratos", "editor": "Preenchimento",
+     "paineis": ["gestaoitens"], "bancos": ["faoliva_gestao_itens"]},
+    {"id": "maoobra", "nome": "Gestão de Mão de Obra", "area": "Mão de Obra/Diário de Obra", "editor": None,
+     "paineis": ["maoobra"], "bancos": ["faoliva_mao_de_obra"]},
+    {"id": "diario", "nome": "Indicadores Diário de Obras", "area": "Mão de Obra/Diário de Obra", "editor": None,
+     "paineis": ["diario"], "bancos": ["faoliva_diario_obras", "faoliva-diario-obras"]},
+    {"id": "ti", "nome": "TI", "area": "TI", "editor": None, "paineis": ["ti", "ti_indicadores"], "bancos": ["faoliva-ti"]},
+]
+NIVEIS = ("leitor", "editor", "admin")
+POR_ID = {m["id"]: m for m in MODULOS}
+POR_PAINEL = {p: m for m in MODULOS for p in m["paineis"]}
+POR_BANCO = {b: m for m in MODULOS for b in m["bancos"]}
+RX_USUARIO = re.compile(r"^[a-z0-9][a-z0-9._-]{1,99}$")
+
+
+class ErroAcesso(ValueError):
+    pass
+
+
+def _nivel(username: str, modulo: dict | None, master: bool) -> str:
+    if not modulo:
+        return "admin" if master else "leitor"
+    with engine.connect() as c:
+        n = c.execute(select(A.c.nivel).where(A.c.username == username, A.c.modulo == modulo["id"])).scalar()
+    return n if n in NIVEIS else "leitor"
+
+
+def nivel_painel(u: dict, painel: str) -> str:
+    return _nivel(u["username"], POR_PAINEL.get(painel), u["perfil"] == "admin")
+
+
+def nivel_banco(u: dict, banco: str) -> str:
+    return _nivel(u["username"], POR_BANCO.get(banco), u["perfil"] == "admin")
+
+
+# ------------------------------------------------------------------ página Acessos do Admin
+
+def listar() -> dict:
+    with engine.connect() as c:
+        us = c.execute(select(U).order_by(U.c.nome, U.c.username)).mappings().all()
+        ns = c.execute(select(A)).all()
+    por_u = {}
+    for r in ns:
+        por_u.setdefault(r.username, {})[r.modulo] = r.nivel
+    return {
+        "modulos": [{k: m[k] for k in ("id", "nome", "area", "editor")} for m in MODULOS],
+        "usuarios": [{"username": u["username"], "nome": u["nome"] or u["username"], "master": u["perfil"] == "admin",
+                      "ativo": bool(u["ativo"]), "tem_senha": bool(u["senha_hash"]), "ultimo_login": u["ultimo_login"],
+                      "niveis": {m["id"]: por_u.get(u["username"], {}).get(m["id"], "leitor") for m in MODULOS}}
+                     for u in us],
+    }
+
+
+def _validar_niveis(niveis) -> dict:
+    if not isinstance(niveis, dict):
+        raise ErroAcesso("Níveis inválidos.")
+    for mid, n in niveis.items():
+        if mid not in POR_ID:
+            raise ErroAcesso(f"Módulo desconhecido: {mid}.")
+        if n not in NIVEIS or (n == "editor" and not POR_ID[mid]["editor"]):
+            raise ErroAcesso(f"Nível inválido em {POR_ID[mid]['nome']}.")
+    return niveis
+
+
+def _gravar_niveis(c, username: str, niveis: dict):
+    for mid, n in niveis.items():
+        c.execute(A.delete().where(A.c.username == username, A.c.modulo == mid))
+        c.execute(A.insert().values(username=username, modulo=mid, nivel=n))
+
+
+def salvar(username: str, dados: dict, quem: str) -> None:
+    """Cria ou altera uma pessoa. dados: nome, master, ativo, niveis {modulo: nivel} (todos opcionais)."""
+    username = (username or "").strip().lower()
+    if not RX_USUARIO.match(username):
+        raise ErroAcesso("Usuário inválido. Use o do e-mail, sem o @ (ex.: joao.silva).")
+    niveis = _validar_niveis(dados.get("niveis") or {})
+    if username == quem and (dados.get("master") is False or dados.get("ativo") is False):
+        raise ErroAcesso("Você não pode tirar o seu próprio acesso de Master nem bloquear o seu usuário.")
+    valores = {}
+    if "nome" in dados:
+        valores["nome"] = str(dados["nome"] or "").strip()[:200] or username
+    if "master" in dados:
+        valores["perfil"] = "admin" if dados["master"] else "leitor"
+    if "ativo" in dados:
+        valores["ativo"] = bool(dados["ativo"])
+    with engine.begin() as c:
+        if c.execute(select(U.c.username).where(U.c.username == username)).first():
+            if valores:
+                c.execute(U.update().where(U.c.username == username).values(**valores))
+        else:
+            c.execute(U.insert().values(username=username, nome=valores.get("nome", username),
+                                        perfil=valores.get("perfil", "leitor"), ativo=valores.get("ativo", True),
+                                        criado_em=datetime.now()))
+        _gravar_niveis(c, username, niveis)
+
+
+def apagar_senha(username: str) -> None:
+    """Esqueceu a senha: no próximo login a pessoa cria outra."""
+    with engine.begin() as c:
+        if not c.execute(U.update().where(U.c.username == username).values(senha_hash=None)).rowcount:
+            raise ErroAcesso("Usuário não encontrado.")
+
+
+# ------------------------------------------------------------------ carga da planilha
+
+def ler_csv(caminho: str) -> list[dict]:
+    """CSV com ';': usuario;nome;master;<um nível por módulo, na ordem de MODULOS>."""
+    cab = ["usuario", "nome", "master"] + [m["id"] for m in MODULOS]
+    with open(caminho, encoding="utf-8-sig", newline="") as f:
+        linhas = list(csv.reader(f, delimiter=";"))
+    if not linhas or [x.strip() for x in linhas[0]] != cab:
+        raise ErroAcesso("Cabeçalho do CSV diferente de: " + ";".join(cab))
+    saida, vistos = [], set()
+    for i, ln in enumerate(linhas[1:], start=2):
+        if not any(x.strip() for x in ln):
+            continue
+        if len(ln) != len(cab):
+            raise ErroAcesso(f"Linha {i}: {len(ln)} colunas, esperava {len(cab)}.")
+        d = dict(zip(cab, (x.strip() for x in ln)))
+        un = d["usuario"].lower()
+        if not RX_USUARIO.match(un):
+            raise ErroAcesso(f"Linha {i}: usuário inválido '{d['usuario']}'.")
+        if un in vistos:
+            continue        # a planilha repete gente; vale a primeira linha
+        vistos.add(un)
+        try:
+            niveis = _validar_niveis({m["id"]: d[m["id"]] for m in MODULOS})
+        except ErroAcesso as e:
+            raise ErroAcesso(f"Linha {i}: {e}") from e
+        saida.append({"username": un, "nome": d["nome"] or un, "master": d["master"] == "1", "niveis": niveis})
+    return saida
+
+
+def carregar(caminho: str, simular: bool = False) -> dict:
+    pessoas = ler_csv(caminho)
+    res = {"novos": [], "atualizados": [], "bloqueados": [], "masters": [p["username"] for p in pessoas if p["master"]]}
+    if not res["masters"]:
+        raise ErroAcesso("Nenhum Master na planilha: ninguém conseguiria abrir o Admin.")
+    with engine.connect() as c:
+        tx = c.begin()
+        existentes = {r.username: r for r in c.execute(select(U.c.username, U.c.ativo)).all()}
+        for p in pessoas:
+            perfil = "admin" if p["master"] else "leitor"
+            if p["username"] in existentes:
+                c.execute(U.update().where(U.c.username == p["username"]).values(perfil=perfil, ativo=True))
+                res["atualizados"].append(p["username"])
+            else:
+                c.execute(U.insert().values(username=p["username"], nome=p["nome"], perfil=perfil, ativo=True,
+                                            criado_em=datetime.now()))
+                res["novos"].append(p["username"])
+            c.execute(A.delete().where(A.c.username == p["username"]))
+            _gravar_niveis(c, p["username"], p["niveis"])
+        na_planilha = {p["username"] for p in pessoas}
+        for un, r in existentes.items():
+            if un not in na_planilha and r.ativo:
+                c.execute(U.update().where(U.c.username == un).values(ativo=False))
+                res["bloqueados"].append(un)
+        tx.rollback() if simular else tx.commit()
+    return res
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2 or argv[0] != "carregar":
+        print(__doc__)
+        return 2
+    from .db import init
+    init()
+    try:
+        r = carregar(argv[1], simular="--simular" in argv)
+    except (ErroAcesso, OSError) as e:
+        print("Erro:", e)
+        return 1
+    print(("SIMULAÇÃO (nada foi gravado)\n" if "--simular" in argv else "") +
+          f"Novos: {len(r['novos'])}\nJá existiam (níveis trocados pelos da planilha): {len(r['atualizados'])}\n"
+          f"Master: {', '.join(r['masters'])}\n"
+          f"Bloqueados (fora da planilha): {', '.join(r['bloqueados']) or 'ninguém'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -17,7 +17,7 @@ from datetime import datetime
 from sqlalchemy import and_, select
 from sqlalchemy.exc import IntegrityError
 
-from .db import engine, kv, kv_log, politica
+from .db import engine, kv, kv_log
 
 _VAZIO = object()
 log = logging.getLogger("painel.kv")
@@ -184,15 +184,3 @@ def apagar(banco, store, chave, usuario):
         c.execute(kv.delete().where(kv.c.id == r.id))
         c.execute(kv_log.insert().values(banco=banco, store=store, chave=chave, versao=r.versao + 1, usuario=usuario,
                                          em=datetime.now(), qtd_ops=1, resumo="(chave apagada)", ops=_gz([])))
-
-
-def politicas() -> dict:
-    with engine.connect() as c:
-        return {r.banco: r.perfil_minimo for r in c.execute(select(politica)).all()}
-
-
-def pode_gravar(perfil: str, banco: str, pol: dict | None = None) -> bool:
-    if perfil == "admin":
-        return True
-    pol = politicas() if pol is None else pol
-    return perfil == "editor" and pol.get(banco) == "editor"

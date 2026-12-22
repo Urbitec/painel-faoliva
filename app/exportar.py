@@ -3,7 +3,7 @@
     venv/bin/python -m app.exportar planejamento "$(xdg-user-dir DESKTOP)"
 
 Sai no mesmo formato de portal que a Engenharia usa, só com os painéis da área, na versão que
-está no ar. Os ajustes do servidor (login do AD, dados no servidor, bibliotecas locais) são
+está no ar. Os ajustes do servidor (login pelo portal, dados no servidor, bibliotecas locais) são
 tirados, para o arquivo funcionar no computador deles como antes. Quando voltar editado:
 
     venv/bin/python -m app.publicar planejamento "arquivo_editado.html"
@@ -27,7 +27,7 @@ from .db import engine, init, paineis as P, painel_versoes as PV
 
 RX_VENDOR = re.compile(r"/static/vendor/([\w.\-]+)/([\w.\-]+)/([\w.\-]+\.js)")
 ADMIN_SERVIDOR = "(window.__PE&&window.__PE.admin())"
-# no servidor usa o perfil do AD; aberto direto no computador (sem servidor) libera o administrador
+# no servidor usa o nível da pessoa no painel; aberto direto no computador (sem servidor) libera o administrador
 ADMIN_LIVRE = "(window.__PE!==undefined?!!(window.__PE&&window.__PE.admin()):true)"
 
 
