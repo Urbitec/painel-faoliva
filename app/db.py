@@ -63,6 +63,21 @@ acessos = Table(
     mysql_engine="InnoDB",
 )
 
+# Grupos de acesso: nível por módulo (niveis = JSON {modulo: nivel}) e quem está em cada grupo
+grupos = Table(
+    "grupos", meta,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("nome", String(100), nullable=False, unique=True),
+    Column("niveis", Text, nullable=False, default="{}"),
+    mysql_engine="InnoDB",
+)
+usuarios_grupos = Table(
+    "usuarios_grupos", meta,
+    Column("username", String(100), primary_key=True),
+    Column("grupo", Integer, primary_key=True),
+    mysql_engine="InnoDB",
+)
+
 # Versões publicadas do pacote HTML
 versoes = Table(
     "versoes", meta,

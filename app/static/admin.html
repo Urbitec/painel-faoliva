@@ -38,6 +38,10 @@ main.largo{max-width:none;padding:16px}
 .acs select[data-n=editor]{background:#E7F4EC;font-weight:700}
 .acs select[data-n=nenhum]{background:#EEF0F3;color:#6B7280;font-style:italic}
 .acs tr.dir select[data-m]{opacity:.4}   /* Diretoria: os níveis da linha não valem */
+.acs select.exc{outline:2px solid #E8A33D;outline-offset:-2px}   /* exceção da pessoa: vale mais que o grupo */
+.acs details summary{cursor:pointer;font-size:12px;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.acs details label{display:block;white-space:nowrap;font-size:12px;padding:2px 0}
+.acs .campo.gnome{font-weight:700;min-width:180px}
 </style>
 </head>
 <body>
@@ -49,6 +53,7 @@ main.largo{max-width:none;padding:16px}
 <nav id="nav" role="tablist" aria-label="Seções do admin">
   <button role="tab" data-t="versoes">Versões</button>
   <button role="tab" data-t="acessos">Acessos</button>
+  <button role="tab" data-t="grupos">Grupos</button>
   <button role="tab" data-t="alertas">Alertas por e-mail</button>
   <button role="tab" data-t="atividade">Atividade</button>
   <button role="tab" data-t="dados">Dados salvos</button>
@@ -78,7 +83,7 @@ const TELAS = {}, F = {};   // F: estado dos filtros/históricos abertos entre r
 let aba = 'versoes';
 function irAba(t) {
   aba = TELAS[t] ? t : 'versoes';
-  $('#m').classList.toggle('largo', aba === 'acessos');   // tabela de acessos usa a tela toda
+  $('#m').classList.toggle('largo', aba === 'acessos' || aba === 'grupos');   // tabelas de acessos usam a tela toda
   $$('nav button').forEach(x => x.setAttribute('aria-selected', x.dataset.t === aba));
   if (location.hash.slice(1) !== aba) history.replaceState(null, '', '#' + aba);
   render();
@@ -129,12 +134,20 @@ TELAS.versoes = async () => {
 
 /* ---------- acessos (planilha "Acessos Portal FA") ---------- */
 F.fa = '';
+const NV = m => [['nenhum', 'Sem acesso'], ['leitor', 'Somente leitura']].concat(m.editor ? [['editor', m.editor]] : [], [['admin', 'Administrador']]);
+const nvNome = (m, n) => (NV(m).find(x => x[0] === n) || [n, n])[1];
+const redesenhar = async () => { const y = scrollY; await TELAS[aba](); scrollTo(0, y); };   // sem o "carregando": não perde a rolagem
 TELAS.acessos = async () => {
-  const { modulos, usuarios } = await api('GET', '/api/admin/acessos');
+  const { modulos, grupos, usuarios } = await api('GET', '/api/admin/acessos');
   const PF = [['leitor', 'Comum'], ['diretoria', 'Diretoria'], ['admin', 'Master']];
-  const NV = m => [['nenhum', 'Sem acesso'], ['leitor', 'Somente leitura']].concat(m.editor ? [['editor', m.editor]] : [], [['admin', 'Administrador']]);
-  const sel = (u, m) => { const n = u.niveis[m.id];
-    return `<select data-u="${esc(u.username)}" data-m="${m.id}" data-n="${n}" data-antes="${n}" aria-label="${esc(m.nome)} de ${esc(u.nome)}">${NV(m).map(([k, t]) => `<option value="${k}"${k === n ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`; };
+  const sel = (u, m) => { const n = u.niveis[m.id], e = u.excecoes[m.id] || '';
+    const pri = (u.pelo_grupo.includes(m.id) ? 'Grupo: ' : 'Padrão: ') + nvNome(m, u.base[m.id]);
+    return `<select data-u="${esc(u.username)}" data-m="${m.id}" data-n="${n}" data-antes="${e}"${e ? ' class="exc" title="Exceção desta pessoa (vale mais que o grupo)"' : ''} aria-label="${esc(m.nome)} de ${esc(u.nome)}">
+      <option value="">${esc(pri)}</option>${NV(m).map(([k, t]) => `<option value="${k}"${k === e ? ' selected' : ''}>${esc(t)} (exceção)</option>`).join('')}</select>`; };
+  const gsel = u => { const meus = grupos.filter(g => u.grupos.includes(g.id));
+    return grupos.length ? `<details><summary>${meus.length ? esc(meus.map(g => g.nome).join(', ')) : '<i>nenhum</i>'}</summary>
+      ${grupos.map(g => `<label><input type="checkbox" data-ug="${esc(u.username)}" value="${g.id}"${meus.includes(g) ? ' checked' : ''}> ${esc(g.nome)}</label>`).join('')}</details>`
+      : '<small>crie na aba Grupos</small>'; };
   $('#m').innerHTML = `<div class="card"><h2>Acessos</h2>
     <p class="note">Entra com o usuário e a senha da rede (AD). Quem não está nesta lista entra no primeiro login como <b>Somente leitura em tudo</b> e aparece aqui.
     Para alguém não ver um painel (ex.: Financeiro), use <b>Sem acesso</b>: o painel some do portal dela. Para cadastrar antes do primeiro login, use <b>Incluir</b>.
@@ -142,15 +155,18 @@ TELAS.acessos = async () => {
     <p class="note"><b>Sem acesso</b> não vê o painel. <b>Somente leitura</b> vê o painel. <b>Preenchimento</b> preenche os campos de Suprimentos. <b>Planejamento/Apontamento</b> lança no PPS.
     <b>Administrador</b> atualiza a base do painel, apaga e restaura.
     <b>Comercial</b> e <b>Financeiro</b> começam em Sem acesso (Master começa em Somente leitura): o card só aparece para quem for liberado ali.</p>
+    <p class="note"><b>Grupos</b> (aba Grupos): a pessoa fica com o maior nível dos grupos em que está; módulo que nenhum grupo dela define fica no padrão.
+    Escolher um nível na linha da pessoa vira <b>exceção</b> (borda laranja) e vale mais que o grupo; para voltar ao grupo, escolha a primeira opção (<i>Grupo:</i> ou <i>Padrão:</i>).</p>
     <p class="note">Perfil: <b>Diretoria</b> abre tudo (inclusive Comercial e Financeiro), sempre como Somente leitura, e não abre esta tela; os níveis da linha não valem para ela.
     <b>Master</b> abre esta tela (acessos, versões e painéis ocultos).
     A mudança vale na próxima vez que a pessoa abrir o painel.</p>
     <form class="row" id="novo"><input class="campo" type="text" id="nu" placeholder="usuário da rede (ex.: joao.silva)" aria-label="Usuário da rede" required>
       <input class="campo" type="text" id="nn" placeholder="nome" aria-label="Nome"><button class="btn">Incluir</button><small>entra como Somente leitura em tudo; ajuste na tabela</small></form>
     <div class="row"><input class="campo" type="search" id="flt" placeholder="Filtrar por nome ou usuário" aria-label="Filtrar" style="min-width:280px" value="${esc(F.fa)}"><small id="qtd"></small></div>
-    ${tabela(['Pessoa', 'Perfil'].concat(modulos.map(m => `${esc(m.nome)}<small>${esc(m.area)}</small>`), ['Acesso']),
+    ${tabela(['Pessoa', 'Perfil', 'Grupos'].concat(modulos.map(m => `${esc(m.nome)}<small>${esc(m.area)}</small>`), ['Acesso']),
       usuarios.map(u => `<tr data-s="${esc((u.nome + ' ' + u.username).toLowerCase())}"${u.perfil === 'diretoria' ? ' class="dir"' : ''}><td><b>${esc(u.nome)}</b><br><small class="mono">${esc(u.username)}</small><br><small>último acesso: ${dt(u.ultimo_login)}</small></td>
         <td><select data-perfil="${esc(u.username)}" data-antes="${u.perfil}" aria-label="Perfil de ${esc(u.nome)}">${PF.map(([k, t]) => `<option value="${k}"${k === u.perfil ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
+        <td>${gsel(u)}</td>
         ${modulos.map(m => `<td>${sel(u, m)}</td>`).join('')}
         <td><select data-ativo="${esc(u.username)}" data-antes="${u.ativo ? 1 : 0}" aria-label="Acesso de ${esc(u.nome)}"><option value="1"${u.ativo ? ' selected' : ''}>Liberado</option><option value="0"${u.ativo ? '' : ' selected'}>Bloqueado</option></select></td></tr>`).join(''),
       'Ninguém cadastrado.').replace('<table>', '<table class="acs">')}
@@ -163,9 +179,13 @@ TELAS.acessos = async () => {
   };
   $('#flt').oninput = e => { F.fa = e.target.value; filtrar(); };
   filtrar();
-  $$('select[data-m]').forEach(s => s.onchange = async () => {
-    try { await salvar(s.dataset.u, { niveis: { [s.dataset.m]: s.value } }); s.dataset.antes = s.dataset.n = s.value; }
+  $$('select[data-u][data-m]').forEach(s => s.onchange = async () => {
+    try { await salvar(s.dataset.u, { niveis: { [s.dataset.m]: s.value } }); await redesenhar(); }
     catch (e) { s.value = s.dataset.antes; toast(e.message, true); }
+  });
+  $$('input[data-ug]').forEach(c => c.onchange = async () => {
+    const quem = c.dataset.ug, ids = [...document.querySelectorAll(`input[data-ug="${CSS.escape(quem)}"]:checked`)].map(x => +x.value);
+    try { await salvar(quem, { grupos: ids }); await redesenhar(); } catch (e) { c.checked = !c.checked; toast(e.message, true); }
   });
   $$('select[data-perfil]').forEach(s => s.onchange = async () => {
     const quem = s.dataset.perfil, aviso = { admin: `Tornar ${quem} Master? A pessoa passa a abrir esta tela e mudar os acessos de todos.`,
@@ -184,6 +204,42 @@ TELAS.acessos = async () => {
     try { await salvar($('#nu').value.trim().toLowerCase(), { nome: $('#nn').value.trim() || $('#nu').value.trim(), ativo: true }); render(); }
     catch (x) { toast(x.message, true); }
   };
+};
+
+/* ---------- grupos de acesso ---------- */
+TELAS.grupos = async () => {
+  const { modulos, grupos, usuarios } = await api('GET', '/api/admin/acessos');
+  const nome = Object.fromEntries(usuarios.map(u => [u.username, u.nome]));
+  const sel = (g, m) => { const n = g.niveis[m.id] || '';
+    return `<select data-g="${g.id}" data-m="${m.id}" data-n="${n}" data-antes="${n}" aria-label="${esc(m.nome)} no grupo ${esc(g.nome)}"><option value="">— não define</option>
+      ${NV(m).map(([k, t]) => `<option value="${k}"${k === n ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`; };
+  $('#m').innerHTML = `<div class="card"><h2>Grupos</h2>
+    <p class="note">Cada grupo dá um nível nos módulos que ele define (<i>— não define</i> deixa o módulo no padrão). Quem está em vários grupos fica com o maior nível.
+    A exceção marcada na linha da pessoa (aba Acessos) vale mais que o grupo. Para colocar alguém num grupo, use a coluna <b>Grupos</b> da aba Acessos.
+    Diretoria continua Somente leitura em tudo. A mudança vale na próxima vez que a pessoa abrir o painel.</p>
+    <form class="row" id="ng"><input class="campo" type="text" id="gn" placeholder="nome do grupo (ex.: Planejamento)" aria-label="Nome do grupo novo" maxlength="100" required><button class="btn">Criar grupo</button></form>
+    ${tabela(['Grupo'].concat(modulos.map(m => `${esc(m.nome)}<small>${esc(m.area)}</small>`), ['']),
+      grupos.map(g => `<tr><td><input class="campo gnome" type="text" data-gn="${g.id}" data-antes="${esc(g.nome)}" value="${esc(g.nome)}" maxlength="100" aria-label="Nome do grupo">
+        <br><small>${g.membros.length ? g.membros.length + (g.membros.length > 1 ? ' pessoas: ' : ' pessoa: ') + esc(g.membros.map(u => nome[u] || u).join(', ')) : 'ninguém ainda'}</small></td>
+        ${modulos.map(m => `<td>${sel(g, m)}</td>`).join('')}
+        <td><button class="btn ghost sm" data-gx="${g.id}" data-n="${esc(g.nome)}" data-q="${g.membros.length}">Excluir</button></td></tr>`).join(''),
+      'Nenhum grupo ainda. Crie o primeiro acima.').replace('<table>', '<table class="acs">')}
+  </div>`;
+  const salvarG = (id, dados) => api('PUT', '/api/admin/grupos/' + id, dados);
+  $('#ng').onsubmit = async e => { e.preventDefault();
+    try { await api('POST', '/api/admin/grupos', { nome: $('#gn').value.trim() }); toast('Grupo criado.'); await redesenhar(); } catch (x) { toast(x.message, true); } };
+  $$('select[data-g]').forEach(s => s.onchange = async () => {
+    try { await salvarG(s.dataset.g, { niveis: { [s.dataset.m]: s.value } }); s.dataset.antes = s.dataset.n = s.value; toast('Grupo salvo.'); }
+    catch (e) { s.value = s.dataset.antes; toast(e.message, true); }
+  });
+  $$('input[data-gn]').forEach(i => i.onchange = async () => {
+    try { await salvarG(i.dataset.gn, { nome: i.value.trim() }); i.dataset.antes = i.value = i.value.trim(); toast('Nome salvo.'); }
+    catch (e) { i.value = i.dataset.antes; toast(e.message, true); }
+  });
+  $$('[data-gx]').forEach(b => b.onclick = async () => {
+    if (!confirm(`Excluir o grupo "${b.dataset.n}"? ${+b.dataset.q ? b.dataset.q + ' pessoa(s) saem dele e ficam com os outros grupos, as exceções e o padrão.' : ''}`)) return;
+    try { await api('DELETE', '/api/admin/grupos/' + b.dataset.gx); toast('Grupo excluído.'); await redesenhar(); } catch (e) { toast(e.message, true); }
+  });
 };
 
 /* ---------- alertas por e-mail (Plano de Suprimentos) ---------- */

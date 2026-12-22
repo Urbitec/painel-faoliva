@@ -8,6 +8,8 @@ Cada pessoa tem um nível em cada módulo da planilha:
 Sem linha na tabela = o padrão do módulo: leitor, ou nenhum nas áreas fechadas (Comercial, Financeiro),
 que só abrem para quem for liberado ali. Diretoria (usuarios.perfil = 'diretoria') abre tudo, sempre como
 Somente leitura, e não abre o Admin. Master também vê as áreas fechadas (Somente leitura, se não tiver outro nível ali).
+Grupos (aba Grupos do Admin): cada grupo dá um nível em alguns módulos; quem está em vários fica com o maior.
+A linha da pessoa na tabela acessos é a exceção e vale mais que o grupo. Ordem: exceção > grupos > padrão.
 A senha é a da rede (AD): quem não está aqui entra no primeiro login
 como Somente leitura em tudo; para tirar, Bloqueado. Master (usuarios.perfil = 'admin') abre o Admin do portal:
 acessos, versões e painéis ocultos. O nível nos módulos é à parte, mesmo para o Master.
@@ -20,15 +22,19 @@ Painel novo em Comercial ou Financeiro: inclua em "paineis" e "bancos" do módul
 Carga da planilha (troca os níveis de quem está nela; quem não está volta ao padrão de cada módulo):
     venv/bin/python -m app.acessos carregar deploy/acessos_planilha.csv --simular
     venv/bin/python -m app.acessos carregar deploy/acessos_planilha.csv
+Tirar as exceções iguais ao padrão (a carga antiga gravava todas e elas escondiam o grupo):
+    venv/bin/python -m app.acessos limpar --simular
+    venv/bin/python -m app.acessos limpar
 """
 import csv
+import json
 import re
 import sys
 from datetime import datetime
 
 from sqlalchemy import select
 
-from .db import acessos as A, engine, usuarios as U
+from .db import acessos as A, engine, grupos as G, usuarios as U, usuarios_grupos as UG
 
 MODULOS = [
     {"id": "orcamento", "nome": "3 quadros", "area": "Orçamento/Custo", "editor": None,
@@ -38,7 +44,7 @@ MODULOS = [
      "paineis": ["plan"], "bancos": ["faoliva_planejamento"]},
     {"id": "pps", "nome": "Planejamento Semanal PPS", "area": "Planejamento", "editor": "Planejamento/Apontamento",
      "paineis": ["pps"], "bancos": ["faoliva-pps"]},
-    {"id": "todo", "nome": "Planning Board", "area": "Planejamento", "editor": None, "padrao": "nenhum",
+    {"id": "todo", "nome": "Planning Board", "area": "Planejamento", "editor": "Preenchimento", "padrao": "nenhum",
      "paineis": ["todo"], "bancos": ["faoliva_todo_planejamento"]},   # só a equipe de planejamento, liberada no Admin
     {"id": "suprimentos", "nome": "Plano de Suprimentos", "area": "Suprimentos/Contratos", "editor": "Preenchimento",
      "paineis": ["suprimentos", "controle"], "bancos": ["faoliva_controle_suprimentos", "faoliva_suprimentos"]},
@@ -73,14 +79,33 @@ def _padrao(modulo: dict, perfil: str) -> str:
     return "leitor" if perfil == "admin" else modulo.get("padrao", "leitor")
 
 
+def _maior(niveis_dos_grupos) -> dict:
+    """Maior nível de cada módulo entre os grupos (só os módulos que algum grupo define)."""
+    d = {}
+    for nv in niveis_dos_grupos:
+        for m, n in nv.items():
+            if n in NIVEIS and ORDEM[n] > ORDEM.get(d.get(m), -2):
+                d[m] = n
+    return d
+
+
+def _definidos(c, username: str) -> dict:
+    """Nível de cada módulo que não fica no padrão: a exceção da pessoa ou, sem ela, o maior dos grupos dela."""
+    d = _maior(json.loads(t or "{}") for (t,) in c.execute(
+        select(G.c.niveis).join(UG, UG.c.grupo == G.c.id).where(UG.c.username == username)))
+    d.update({r.modulo: r.nivel for r in c.execute(select(A.c.modulo, A.c.nivel).where(A.c.username == username))
+              if r.nivel in NIVEIS})
+    return d
+
+
 def _nivel(u: dict, modulo: dict | None) -> str:
     if u["perfil"] == "diretoria":
         return "leitor"
     if not modulo:
         return "admin" if u["perfil"] == "admin" else "leitor"
     with engine.connect() as c:
-        n = c.execute(select(A.c.nivel).where(A.c.username == u["username"], A.c.modulo == modulo["id"])).scalar()
-    return n if n in NIVEIS else _padrao(modulo, u["perfil"])
+        n = _definidos(c, u["username"]).get(modulo["id"])
+    return n or _padrao(modulo, u["perfil"])
 
 
 def nivel_painel(u: dict, painel: str) -> str:
@@ -95,7 +120,7 @@ def _modulos_sem_acesso(u: dict) -> list:
     if u["perfil"] == "diretoria":
         return []
     with engine.connect() as c:
-        tem = {r.modulo: r.nivel for r in c.execute(select(A.c.modulo, A.c.nivel).where(A.c.username == u["username"]))}
+        tem = _definidos(c, u["username"])
     return [m for m in MODULOS if tem.get(m["id"], _padrao(m, u["perfil"])) == "nenhum"]
 
 
@@ -120,24 +145,44 @@ def listar() -> dict:
     with engine.connect() as c:
         us = c.execute(select(U).order_by(U.c.nome, U.c.username)).mappings().all()
         ns = c.execute(select(A)).all()
-    por_u = {}
+        gs = c.execute(select(G).order_by(G.c.nome)).mappings().all()
+        ug = c.execute(select(UG)).all()
+    exc = {}
     for r in ns:
-        por_u.setdefault(r.username, {})[r.modulo] = r.nivel
-    return {
-        "modulos": [{k: m[k] for k in ("id", "nome", "area", "editor")} for m in MODULOS],
-        "usuarios": [{"username": u["username"], "nome": u["nome"] or u["username"], "master": u["perfil"] == "admin",
-                      "perfil": u["perfil"] if u["perfil"] in PERFIS else "leitor", "ativo": bool(u["ativo"]), "ultimo_login": u["ultimo_login"],
-                      "niveis": {m["id"]: por_u.get(u["username"], {}).get(m["id"], _padrao(m, u["perfil"])) for m in MODULOS}}
-                     for u in us],
-    }
+        if r.modulo in POR_ID and r.nivel in NIVEIS:
+            exc.setdefault(r.username, {})[r.modulo] = r.nivel
+    grupos = [{"id": g["id"], "nome": g["nome"], "niveis": json.loads(g["niveis"] or "{}")} for g in gs]
+    por_g = {g["id"]: g for g in grupos}
+    de_u = {}
+    for r in ug:
+        if r.grupo in por_g:
+            de_u.setdefault(r.username, []).append(r.grupo)
+    for g in grupos:
+        g["membros"] = sorted(un for un, ids in de_u.items() if g["id"] in ids)
+
+    def pessoa(u):
+        perfil = u["perfil"] if u["perfil"] in PERFIS else "leitor"
+        dg = _maior(por_g[i]["niveis"] for i in de_u.get(u["username"], []))
+        base = {m["id"]: dg.get(m["id"], _padrao(m, perfil)) for m in MODULOS}   # sem a exceção
+        e = exc.get(u["username"], {})
+        return {"username": u["username"], "nome": u["nome"] or u["username"], "master": perfil == "admin", "perfil": perfil,
+                "ativo": bool(u["ativo"]), "ultimo_login": u["ultimo_login"], "grupos": de_u.get(u["username"], []),
+                "base": base, "pelo_grupo": [m for m in dg if m in POR_ID], "excecoes": e,
+                "niveis": {m: e.get(m, n) for m, n in base.items()}}
+
+    return {"modulos": [{k: m[k] for k in ("id", "nome", "area", "editor")} for m in MODULOS],
+            "grupos": grupos, "usuarios": [pessoa(u) for u in us]}
 
 
-def _validar_niveis(niveis) -> dict:
+def _validar_niveis(niveis, vazio_ok: bool = True) -> dict:
+    """vazio_ok: "" ou None tiram o módulo (exceção da pessoa ou nível do grupo)."""
     if not isinstance(niveis, dict):
         raise ErroAcesso("Níveis inválidos.")
     for mid, n in niveis.items():
         if mid not in POR_ID:
             raise ErroAcesso(f"Módulo desconhecido: {mid}.")
+        if vazio_ok and n in ("", None):
+            continue
         if n not in NIVEIS or (n == "editor" and not POR_ID[mid]["editor"]):
             raise ErroAcesso(f"Nível inválido em {POR_ID[mid]['nome']}.")
     return niveis
@@ -146,17 +191,23 @@ def _validar_niveis(niveis) -> dict:
 def _gravar_niveis(c, username: str, niveis: dict):
     for mid, n in niveis.items():
         c.execute(A.delete().where(A.c.username == username, A.c.modulo == mid))
-        c.execute(A.insert().values(username=username, modulo=mid, nivel=n))
+        if n:
+            c.execute(A.insert().values(username=username, modulo=mid, nivel=n))
 
 
 def salvar(username: str, dados: dict, quem: str) -> None:
-    """Cria ou altera uma pessoa. dados: nome, perfil (leitor, diretoria, admin = Master), ativo, niveis {modulo: nivel} (todos opcionais)."""
+    """Cria ou altera uma pessoa. dados (todos opcionais): nome, perfil (leitor, diretoria, admin = Master), ativo,
+    niveis {modulo: nivel; "" tira a exceção e volta ao grupo/padrão}, grupos [ids] (troca a lista inteira)."""
     username = (username or "").strip().lower()
     if not RX_USUARIO.match(username):
         raise ErroAcesso("Usuário inválido. Use o do e-mail, sem o @ (ex.: joao.silva).")
     niveis = _validar_niveis(dados.get("niveis") or {})
     if "perfil" in dados and dados["perfil"] not in PERFIS:
         raise ErroAcesso("Perfil inválido.")
+    grupos = dados.get("grupos")
+    if grupos is not None and (not isinstance(grupos, list)
+                               or not all(isinstance(g, int) and not isinstance(g, bool) for g in grupos)):
+        raise ErroAcesso("Grupos inválidos.")
     if username == quem and (dados.get("perfil", "admin") != "admin" or dados.get("ativo") is False):
         raise ErroAcesso("Você não pode tirar o seu próprio acesso de Master nem bloquear o seu usuário.")
     valores = {}
@@ -175,6 +226,61 @@ def salvar(username: str, dados: dict, quem: str) -> None:
                                         perfil=valores.get("perfil", "leitor"), ativo=valores.get("ativo", True),
                                         criado_em=datetime.now()))
         _gravar_niveis(c, username, niveis)
+        if grupos is not None:
+            ids = set(grupos)
+            if len({r.id for r in c.execute(select(G.c.id).where(G.c.id.in_(ids)))}) != len(ids):
+                raise ErroAcesso("Grupo não existe (recarregue a página).")
+            c.execute(UG.delete().where(UG.c.username == username))
+            for g in sorted(ids):
+                c.execute(UG.insert().values(username=username, grupo=g))
+
+
+def salvar_grupo(gid: int | None, dados: dict) -> int:
+    """Cria (gid None) ou altera um grupo. dados: nome, niveis {modulo: nivel; "" tira o módulo do grupo}."""
+    nome = str(dados.get("nome") or "").strip()[:100]
+    if (gid is None or "nome" in dados) and not nome:
+        raise ErroAcesso("Dê um nome ao grupo.")
+    niveis = _validar_niveis(dados.get("niveis") or {})
+    with engine.begin() as c:
+        atual = {}
+        if gid is not None:
+            r = c.execute(select(G.c.niveis).where(G.c.id == gid)).first()
+            if not r:
+                raise ErroAcesso("Grupo não existe (recarregue a página).")
+            atual = json.loads(r.niveis or "{}")
+        if nome and c.execute(select(G.c.id).where(G.c.nome == nome, G.c.id != (gid or 0))).first():
+            raise ErroAcesso(f"Já existe o grupo {nome}.")
+        for m, n in niveis.items():
+            if n:
+                atual[m] = n
+            else:
+                atual.pop(m, None)
+        v = {"niveis": json.dumps(atual)} | ({"nome": nome} if nome else {})
+        if gid is None:
+            return c.execute(G.insert().values(**v)).inserted_primary_key[0]
+        c.execute(G.update().where(G.c.id == gid).values(**v))
+    return gid
+
+
+def excluir_grupo(gid: int) -> None:
+    """Quem estava no grupo volta às exceções dele, aos outros grupos e ao padrão."""
+    with engine.begin() as c:
+        c.execute(UG.delete().where(UG.c.grupo == gid))
+        c.execute(G.delete().where(G.c.id == gid))
+
+
+def limpar_excecoes(simular: bool = False) -> int:
+    """Tira as exceções iguais ao padrão do módulo: não mudam nada hoje, mas esconderiam o nível do grupo."""
+    with engine.connect() as c:
+        tx = c.begin()
+        perfil = {r.username: r.perfil for r in c.execute(select(U.c.username, U.c.perfil))}
+        n = 0
+        for r in c.execute(select(A)).all():
+            if r.modulo in POR_ID and r.nivel == _padrao(POR_ID[r.modulo], perfil.get(r.username, "leitor")):
+                c.execute(A.delete().where(A.c.username == r.username, A.c.modulo == r.modulo))
+                n += 1
+        tx.rollback() if simular else tx.commit()
+    return n
 
 
 # ------------------------------------------------------------------ carga da planilha
@@ -200,7 +306,7 @@ def ler_csv(caminho: str) -> list[dict]:
             continue        # a planilha repete gente; vale a primeira linha
         vistos.add(un)
         try:
-            niveis = _validar_niveis({m: d[m] for m in cab[3:]})
+            niveis = _validar_niveis({m: d[m] for m in cab[3:]}, vazio_ok=False)
         except ErroAcesso as e:
             raise ErroAcesso(f"Linha {i}: {e}") from e
         saida.append({"username": un, "nome": d["nome"] or un, "master": d["master"] == "1", "niveis": niveis})
@@ -224,8 +330,8 @@ def carregar(caminho: str, simular: bool = False) -> dict:
                 c.execute(U.insert().values(username=p["username"], nome=p["nome"], perfil=perfil, ativo=True,
                                             criado_em=datetime.now()))
                 res["novos"].append(p["username"])
-            c.execute(A.delete().where(A.c.username == p["username"]))
-            _gravar_niveis(c, p["username"], p["niveis"])
+            c.execute(A.delete().where(A.c.username == p["username"]))   # igual ao padrão não vira exceção: deixa o grupo valer
+            _gravar_niveis(c, p["username"], {m: n for m, n in p["niveis"].items() if n != _padrao(POR_ID[m], perfil)})
         na_planilha = {p["username"] for p in pessoas}
         for un, perfil in existentes.items():
             if un not in na_planilha:   # fora da planilha: Somente leitura em tudo (bloquear é à mão, em Acessos)
@@ -237,11 +343,15 @@ def carregar(caminho: str, simular: bool = False) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 2 or argv[0] != "carregar":
+    if not argv or argv[0] not in ("carregar", "limpar") or (argv[0] == "carregar" and len(argv) < 2):
         print(__doc__)
         return 2
     from .db import init
     init()
+    if argv[0] == "limpar":
+        n = limpar_excecoes(simular="--simular" in argv)
+        print(("SIMULAÇÃO (nada foi gravado)\n" if "--simular" in argv else "") + f"Exceções iguais ao padrão tiradas: {n}")
+        return 0
     try:
         r = carregar(argv[1], simular="--simular" in argv)
     except (ErroAcesso, OSError) as e:
@@ -250,7 +360,7 @@ def main(argv: list[str]) -> int:
     print(("SIMULAÇÃO (nada foi gravado)\n" if "--simular" in argv else "") +
           f"Novos: {len(r['novos'])}\nJá existiam (níveis trocados pelos da planilha): {len(r['atualizados'])}\n"
           f"Master: {', '.join(r['masters'])}\n"
-          f"Fora da planilha (ficam no padrão: Somente leitura, e Sem acesso em Comercial e Financeiro): {', '.join(r['fora']) or 'ninguém'}")
+          f"Fora da planilha (ficam nos grupos e no padrão: Somente leitura, e Sem acesso nos módulos fechados): {', '.join(r['fora']) or 'ninguém'}")
     return 0
 
 

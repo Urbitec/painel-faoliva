@@ -407,6 +407,26 @@ def adm_acesso_salvar(username: str, request: Request, dados: dict = Body(...)):
     return {"ok": True}
 
 
+@app.post("/api/admin/grupos")
+@app.put("/api/admin/grupos/{gid}")
+def adm_grupo_salvar(request: Request, gid: int | None = None, dados: dict = Body(...)):
+    eu = _admin(request)
+    try:
+        gid = acessos.salvar_grupo(gid, dados)
+    except acessos.ErroAcesso as e:
+        raise HTTPException(400, str(e)) from e
+    log.info("grupos: %s alterou o grupo %s: %s", eu["username"], gid, json.dumps(dados, ensure_ascii=False))
+    return {"id": gid}
+
+
+@app.delete("/api/admin/grupos/{gid}")
+def adm_grupo_excluir(gid: int, request: Request):
+    eu = _admin(request)
+    acessos.excluir_grupo(gid)
+    log.info("grupos: %s excluiu o grupo %s", eu["username"], gid)
+    return {"ok": True}
+
+
 # Publicar versão nova: só pela TI, no servidor (python -m app.publicar <area> arquivo.html)
 
 

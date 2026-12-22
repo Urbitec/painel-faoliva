@@ -98,6 +98,32 @@ assert acessos.areas_sem_acesso(U("amanda.cicaglioni")) == {"comercial", "financ
 assert not acessos.areas_sem_acesso(U("helio.pereira")) and acessos.nivel_painel(U("helio.pereira"), "custo") == "admin"   # Master vê tudo
 assert next(x for x in acessos.listar()["usuarios"] if x["username"] == "helio.pereira")["niveis"]["financeiro"] == "leitor"
 
+# ---------- grupos: maior nível entre os grupos; exceção da pessoa vale mais; excluir o grupo volta ao padrão
+g1 = acessos.salvar_grupo(None, {"nome": "Planejamento", "niveis": {"todo": "editor", "pps": "editor"}})
+g2 = acessos.salvar_grupo(None, {"nome": "Leitura PPS", "niveis": {"pps": "leitor", "comercial": "leitor"}})
+assert "Já existe" in erro(lambda: acessos.salvar_grupo(None, {"nome": "Planejamento"}), acessos.ErroAcesso)
+assert "nome" in erro(lambda: acessos.salvar_grupo(g1, {"nome": " "}), acessos.ErroAcesso)
+acessos.salvar("grupo.teste", {"nome": "G", "grupos": [g1, g2]}, "felipe.santos")
+gt = U("grupo.teste")
+assert acessos.nivel_painel(gt, "todo") == "editor" and acessos.nivel_painel(gt, "pps") == "editor"   # o maior dos grupos
+assert acessos.areas_sem_acesso(gt) == {"financeiro"} and "todo" not in acessos.paineis_sem_acesso(gt)
+acessos.salvar("grupo.teste", {"niveis": {"pps": "nenhum", "ti": "leitor"}}, "felipe.santos")   # exceção vale mais que o grupo
+assert acessos.nivel_painel(gt, "pps") == "nenhum"
+L = next(x for x in acessos.listar()["usuarios"] if x["username"] == "grupo.teste")
+assert L["excecoes"] == {"pps": "nenhum", "ti": "leitor"} and L["base"]["pps"] == "editor" and set(L["pelo_grupo"]) == {"todo", "pps", "comercial"}
+assert next(g for g in acessos.listar()["grupos"] if g["id"] == g1)["membros"] == ["grupo.teste"]
+assert acessos.limpar_excecoes(simular=True) >= 1 and acessos.limpar_excecoes() >= 1 and acessos.limpar_excecoes() == 0
+assert next(x for x in acessos.listar()["usuarios"] if x["username"] == "grupo.teste")["excecoes"] == {"pps": "nenhum"}
+acessos.salvar("grupo.teste", {"niveis": {"pps": ""}}, "felipe.santos")   # "" volta ao grupo
+assert acessos.nivel_painel(gt, "pps") == "editor"
+acessos.salvar_grupo(g1, {"niveis": {"pps": ""}})
+assert acessos.nivel_painel(gt, "pps") == "leitor"
+acessos.excluir_grupo(g1)
+assert acessos.nivel_painel(gt, "todo") == "nenhum" and acessos.listar()["usuarios"] and len(acessos.listar()["grupos"]) == 1
+assert "inválidos" in erro(lambda: acessos.salvar("grupo.teste", {"grupos": ["x"]}, "felipe.santos"), acessos.ErroAcesso)
+assert "não existe" in erro(lambda: acessos.salvar("grupo.teste", {"grupos": [g1]}, "felipe.santos"), acessos.ErroAcesso)
+assert "não existe" in erro(lambda: acessos.salvar_grupo(g1, {"niveis": {}}), acessos.ErroAcesso)
+
 # ---------- painéis de Suprimentos: Preenchimento entra como quem preenche; modo de teste desligado
 trecho = ("const MODO_TESTE = true;\nfunction restaurarSessao(){\n  let u = null; try { u = JSON.parse(sessionStorage.getItem('%s') || 'null'); } catch(e){}\n}"
           "<script>indexedDB.open('x')</script>")
@@ -170,6 +196,11 @@ if TestClient:
     assert put(dr, "faoliva_controle_suprimentos", [{"o": "s", "p": ["itens", 0], "v": 1}]).status_code == 403
     assert "app/acessos.py" in erro(lambda: modulos.publicar("comercial", b"<html><body>x</body></html>", "v.html", "teste", painel="vendas"),
                                     modulos.ErroPublicar)
+    gid = m.post("/api/admin/grupos", json={"nome": "Rota"}).json()["id"]
+    assert m.put(f"/api/admin/grupos/{gid}", json={"niveis": {"suprimentos": "editor"}}).status_code == 200
+    assert m.put(f"/api/admin/grupos/{gid}", json={"niveis": {"x": "editor"}}).status_code == 400
+    assert v.post("/api/admin/grupos", json={"nome": "X"}).status_code == 403 and v.delete(f"/api/admin/grupos/{gid}").status_code == 403
+    assert m.delete(f"/api/admin/grupos/{gid}").status_code == 200
     print("rotas: ok")
 else:
     print("rotas: puladas (sem httpx)")
