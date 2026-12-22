@@ -28,9 +28,12 @@ td.sub table{background:#fff;border:1px solid var(--line);border-radius:8px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .vazio{padding:28px;text-align:center;color:var(--muted)}
 .carregando{display:flex;justify-content:center;padding:40px}
+main.largo{max-width:none;padding:16px}
 .acs th,.acs td{padding:6px 6px;vertical-align:middle}
 .acs th small{display:block;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
-.acs select{font-size:12px;padding:3px 4px;max-width:150px}
+.acs td:first-child,.acs th:first-child{position:sticky;left:0;z-index:1;background:#fff;box-shadow:1px 0 0 var(--line);min-width:190px}
+.acs th:first-child{background:var(--soft)}
+.acs select{font-size:12px;padding:3px 4px;max-width:180px}
 .acs select[data-n=admin]{background:#FCE8EE;font-weight:700}
 .acs select[data-n=editor]{background:#E7F4EC;font-weight:700}
 </style>
@@ -73,6 +76,7 @@ const TELAS = {}, F = {};   // F: estado dos filtros/históricos abertos entre r
 let aba = 'versoes';
 function irAba(t) {
   aba = TELAS[t] ? t : 'versoes';
+  $('#m').classList.toggle('largo', aba === 'acessos');   // tabela de acessos usa a tela toda
   $$('nav button').forEach(x => x.setAttribute('aria-selected', x.dataset.t === aba));
   if (location.hash.slice(1) !== aba) history.replaceState(null, '', '#' + aba);
   render();
