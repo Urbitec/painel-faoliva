@@ -94,6 +94,8 @@ acessos.salvar("lorena.jesus", {"perfil": "diretoria"}, "felipe.santos")
 r = acessos.carregar(CSV)                       # a planilha não tira a Diretoria (nem de quem está nela, nem de quem está fora)
 assert U("lorena.jesus")["perfil"] == "diretoria" and U("dir.teste")["perfil"] == "diretoria" and "dir.teste" in r["fora"]
 assert acessos.areas_sem_acesso(U("amanda.cicaglioni")) == {"comercial", "financeiro"}   # CSV sem as colunas novas: padrão
+assert not acessos.areas_sem_acesso(U("helio.pereira")) and acessos.nivel_painel(U("helio.pereira"), "custo") == "admin"   # Master vê tudo
+assert next(x for x in acessos.listar()["usuarios"] if x["username"] == "helio.pereira")["niveis"]["financeiro"] == "leitor"
 
 # ---------- painéis de Suprimentos: Preenchimento entra como quem preenche; modo de teste desligado
 trecho = ("const MODO_TESTE = true;\nfunction restaurarSessao(){\n  let u = null; try { u = JSON.parse(sessionStorage.getItem('%s') || 'null'); } catch(e){}\n}"

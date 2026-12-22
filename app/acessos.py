@@ -7,7 +7,8 @@ Cada pessoa tem um nível em cada módulo da planilha:
     admin   Administrador do módulo (atualiza a base, apaga, restaura)
 Sem linha na tabela = o padrão do módulo: leitor, ou nenhum nas áreas fechadas (Comercial, Financeiro),
 que só abrem para quem for liberado ali. Diretoria (usuarios.perfil = 'diretoria') abre tudo, sempre como
-Somente leitura, e não abre o Admin. A senha é a da rede (AD): quem não está aqui entra no primeiro login
+Somente leitura, e não abre o Admin. Master também vê as áreas fechadas (Somente leitura, se não tiver outro nível ali).
+A senha é a da rede (AD): quem não está aqui entra no primeiro login
 como Somente leitura em tudo; para tirar, Bloqueado. Master (usuarios.perfil = 'admin') abre o Admin do portal:
 acessos, versões e painéis ocultos. O nível nos módulos é à parte, mesmo para o Master.
 
@@ -64,6 +65,11 @@ class ErroAcesso(ValueError):
     pass
 
 
+def _padrao(modulo: dict, perfil: str) -> str:
+    """Nível de quem não tem linha no módulo. Master vê as áreas fechadas (como leitura) sem precisar ser liberado."""
+    return "leitor" if perfil == "admin" else modulo.get("padrao", "leitor")
+
+
 def _nivel(u: dict, modulo: dict | None) -> str:
     if u["perfil"] == "diretoria":
         return "leitor"
@@ -71,7 +77,7 @@ def _nivel(u: dict, modulo: dict | None) -> str:
         return "admin" if u["perfil"] == "admin" else "leitor"
     with engine.connect() as c:
         n = c.execute(select(A.c.nivel).where(A.c.username == u["username"], A.c.modulo == modulo["id"])).scalar()
-    return n if n in NIVEIS else modulo.get("padrao", "leitor")
+    return n if n in NIVEIS else _padrao(modulo, u["perfil"])
 
 
 def nivel_painel(u: dict, painel: str) -> str:
@@ -87,7 +93,7 @@ def _modulos_sem_acesso(u: dict) -> list:
         return []
     with engine.connect() as c:
         tem = {r.modulo: r.nivel for r in c.execute(select(A.c.modulo, A.c.nivel).where(A.c.username == u["username"]))}
-    return [m for m in MODULOS if tem.get(m["id"], m.get("padrao", "leitor")) == "nenhum"]
+    return [m for m in MODULOS if tem.get(m["id"], _padrao(m, u["perfil"])) == "nenhum"]
 
 
 def paineis_sem_acesso(u: dict) -> set:
@@ -118,7 +124,7 @@ def listar() -> dict:
         "modulos": [{k: m[k] for k in ("id", "nome", "area", "editor")} for m in MODULOS],
         "usuarios": [{"username": u["username"], "nome": u["nome"] or u["username"], "master": u["perfil"] == "admin",
                       "perfil": u["perfil"] if u["perfil"] in PERFIS else "leitor", "ativo": bool(u["ativo"]), "ultimo_login": u["ultimo_login"],
-                      "niveis": {m["id"]: por_u.get(u["username"], {}).get(m["id"], m.get("padrao", "leitor")) for m in MODULOS}}
+                      "niveis": {m["id"]: por_u.get(u["username"], {}).get(m["id"], _padrao(m, u["perfil"])) for m in MODULOS}}
                      for u in us],
     }
 
