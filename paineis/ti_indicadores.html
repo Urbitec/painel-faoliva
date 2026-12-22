@@ -177,10 +177,10 @@ function variacao(v, ant){
   return Math.abs(p) < .005 ? `igual a ${ANO - 1}` : `<span class="${p > 0 ? 'sobe' : 'desce'}">${p > 0 ? '▲' : '▼'} ${pct(Math.abs(p))}</span> vs. ${ANO - 1}`;
 }
 const META = .01;   // meta de TI sobre a receita
-/* quanto o TI / receita está acima ou abaixo da meta, em % da meta (1,64% → 64% acima) */
+/* quanto o TI / receita está acima ou abaixo da meta, diferença direta (1,64% → 0,64% acima) */
 function contraMeta(v){
-  const p = v / META - 1;
-  return Math.abs(p) < .005 ? 'na meta de ' + pct(META) : `<span class="${p > 0 ? 'sobe' : 'desce'}">${p > 0 ? '▲' : '▼'} ${pct(Math.abs(p))}</span> ${p > 0 ? 'acima' : 'abaixo'} da meta de ${pct(META)}`;
+  const p = v - META;
+  return Math.abs(p) < .00005 ? 'na meta de ' + pct(META) : `<span class="${p > 0 ? 'sobe' : 'desce'}">${p > 0 ? '▲' : '▼'} ${pct(Math.abs(p), 2)}</span> ${p > 0 ? 'acima' : 'abaixo'} da meta de ${pct(META)}`;
 }
 const sinal = p => (p > 0 ? '+' : p < 0 ? '−' : '') + pct(Math.abs(p), 1);
 const dica = (...l) => `data-dica="${esc(l.join('\n'))}" aria-label="${esc(l.join(', '))}"`;
