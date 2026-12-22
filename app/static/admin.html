@@ -37,6 +37,7 @@ main.largo{max-width:none;padding:16px}
 .acs select[data-n=admin]{background:#FCE8EE;font-weight:700}
 .acs select[data-n=editor]{background:#E7F4EC;font-weight:700}
 .acs select[data-n=nenhum]{background:#EEF0F3;color:#6B7280;font-style:italic}
+.acs tr.dir select[data-m]{opacity:.4}   /* Diretoria: os níveis da linha não valem */
 </style>
 </head>
 <body>
@@ -130,6 +131,7 @@ TELAS.versoes = async () => {
 F.fa = '';
 TELAS.acessos = async () => {
   const { modulos, usuarios } = await api('GET', '/api/admin/acessos');
+  const PF = [['leitor', 'Comum'], ['diretoria', 'Diretoria'], ['admin', 'Master']];
   const NV = m => [['nenhum', 'Sem acesso'], ['leitor', 'Somente leitura']].concat(m.editor ? [['editor', m.editor]] : [], [['admin', 'Administrador']]);
   const sel = (u, m) => { const n = u.niveis[m.id];
     return `<select data-u="${esc(u.username)}" data-m="${m.id}" data-n="${n}" data-antes="${n}" aria-label="${esc(m.nome)} de ${esc(u.nome)}">${NV(m).map(([k, t]) => `<option value="${k}"${k === n ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`; };
@@ -138,14 +140,17 @@ TELAS.acessos = async () => {
     Para alguém não ver um painel (ex.: Financeiro), use <b>Sem acesso</b>: o painel some do portal dela. Para cadastrar antes do primeiro login, use <b>Incluir</b>.
     <b>Bloqueado</b> não entra. Senha esquecida ou bloqueada se resolve no AD.</p>
     <p class="note"><b>Sem acesso</b> não vê o painel. <b>Somente leitura</b> vê o painel. <b>Preenchimento</b> preenche os campos de Suprimentos. <b>Planejamento/Apontamento</b> lança no PPS.
-    <b>Administrador</b> atualiza a base do painel, apaga e restaura. <b>Master</b> abre esta tela (acessos, versões e painéis ocultos).
+    <b>Administrador</b> atualiza a base do painel, apaga e restaura.
+    <b>Comercial</b> e <b>Financeiro</b> começam em Sem acesso: o card só aparece para quem for liberado ali.</p>
+    <p class="note">Perfil: <b>Diretoria</b> abre tudo (inclusive Comercial e Financeiro), sempre como Somente leitura, e não abre esta tela; os níveis da linha não valem para ela.
+    <b>Master</b> abre esta tela (acessos, versões e painéis ocultos).
     A mudança vale na próxima vez que a pessoa abrir o painel.</p>
     <form class="row" id="novo"><input class="campo" type="text" id="nu" placeholder="usuário da rede (ex.: joao.silva)" aria-label="Usuário da rede" required>
       <input class="campo" type="text" id="nn" placeholder="nome" aria-label="Nome"><button class="btn">Incluir</button><small>entra como Somente leitura em tudo; ajuste na tabela</small></form>
     <div class="row"><input class="campo" type="search" id="flt" placeholder="Filtrar por nome ou usuário" aria-label="Filtrar" style="min-width:280px" value="${esc(F.fa)}"><small id="qtd"></small></div>
-    ${tabela(['Pessoa', 'Master'].concat(modulos.map(m => `${esc(m.nome)}<small>${esc(m.area)}</small>`), ['Acesso']),
-      usuarios.map(u => `<tr data-s="${esc((u.nome + ' ' + u.username).toLowerCase())}"><td><b>${esc(u.nome)}</b><br><small class="mono">${esc(u.username)}</small><br><small>último acesso: ${dt(u.ultimo_login)}</small></td>
-        <td><input type="checkbox" data-master="${esc(u.username)}"${u.master ? ' checked' : ''} aria-label="${esc(u.nome)} é Master"></td>
+    ${tabela(['Pessoa', 'Perfil'].concat(modulos.map(m => `${esc(m.nome)}<small>${esc(m.area)}</small>`), ['Acesso']),
+      usuarios.map(u => `<tr data-s="${esc((u.nome + ' ' + u.username).toLowerCase())}"${u.perfil === 'diretoria' ? ' class="dir"' : ''}><td><b>${esc(u.nome)}</b><br><small class="mono">${esc(u.username)}</small><br><small>último acesso: ${dt(u.ultimo_login)}</small></td>
+        <td><select data-perfil="${esc(u.username)}" data-antes="${u.perfil}" aria-label="Perfil de ${esc(u.nome)}">${PF.map(([k, t]) => `<option value="${k}"${k === u.perfil ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
         ${modulos.map(m => `<td>${sel(u, m)}</td>`).join('')}
         <td><select data-ativo="${esc(u.username)}" data-antes="${u.ativo ? 1 : 0}" aria-label="Acesso de ${esc(u.nome)}"><option value="1"${u.ativo ? ' selected' : ''}>Liberado</option><option value="0"${u.ativo ? '' : ' selected'}>Bloqueado</option></select></td></tr>`).join(''),
       'Ninguém cadastrado.').replace('<table>', '<table class="acs">')}
@@ -162,10 +167,12 @@ TELAS.acessos = async () => {
     try { await salvar(s.dataset.u, { niveis: { [s.dataset.m]: s.value } }); s.dataset.antes = s.dataset.n = s.value; }
     catch (e) { s.value = s.dataset.antes; toast(e.message, true); }
   });
-  $$('[data-master]').forEach(c => c.onchange = async () => {
-    const quem = c.dataset.master;
-    if (!confirm(c.checked ? `Tornar ${quem} Master? A pessoa passa a abrir esta tela e mudar os acessos de todos.` : `Tirar o Master de ${quem}?`)) { c.checked = !c.checked; return; }
-    try { await salvar(quem, { master: c.checked }); } catch (e) { c.checked = !c.checked; toast(e.message, true); }
+  $$('select[data-perfil]').forEach(s => s.onchange = async () => {
+    const quem = s.dataset.perfil, aviso = { admin: `Tornar ${quem} Master? A pessoa passa a abrir esta tela e mudar os acessos de todos.`,
+      diretoria: `Tornar ${quem} Diretoria? A pessoa passa a abrir todas as áreas, inclusive Comercial e Financeiro, como Somente leitura.` }[s.value];
+    if ((aviso || s.dataset.antes === 'admin') && !confirm(aviso || `Tirar o Master de ${quem}?`)) { s.value = s.dataset.antes; return; }
+    try { await salvar(quem, { perfil: s.value }); s.dataset.antes = s.value; s.closest('tr').classList.toggle('dir', s.value === 'diretoria'); }
+    catch (e) { s.value = s.dataset.antes; toast(e.message, true); }
   });
   $$('select[data-ativo]').forEach(s => s.onchange = async () => {
     const quem = s.dataset.ativo;

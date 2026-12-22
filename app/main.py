@@ -89,15 +89,19 @@ def inicio(request: Request):
     u = auth.usuario_atual(request)
     if not u:
         return RedirectResponse("/login")
-    if not any(a["paineis"] for a in modulos.portal(ver_ocultos=u["perfil"] == "admin", esconder=acessos.paineis_sem_acesso(u))):
+    if not any(a["paineis"] for a in _portal(u)):
         return _html_estatico("sem_versao.html")
     return _html_estatico("portal.html")
 
 
 @app.get("/api/portal")
 def api_portal(request: Request):
-    u = auth.exigir(request, renovar=False)
-    return modulos.portal(ver_ocultos=u["perfil"] == "admin", esconder=acessos.paineis_sem_acesso(u))
+    return _portal(auth.exigir(request, renovar=False))
+
+
+def _portal(u: dict) -> list:
+    return modulos.portal(ver_ocultos=u["perfil"] == "admin", esconder=acessos.paineis_sem_acesso(u),
+                          areas_fora=acessos.areas_sem_acesso(u))
 
 
 @app.get("/p/{key}", include_in_schema=False)
@@ -193,7 +197,7 @@ def boot_js(request: Request, p: str = ""):
     dados = {
         "usuario": u["username"], "nome": u["nome"], "master": master, "painel": p,
         "perfil": nivel, "nivel": nivel,          # perfil: nome antigo, painéis mais velhos leem este
-        "perfilNome": "Master" if master else "",
+        "perfilNome": "Master" if master else "Diretoria" if u["perfil"] == "diretoria" else "",
         "avisarLeitura": p == "pps",              # o PPS deixa digitar sem permissão; os outros já travam a edição
         "inatividadeMin": config.INATIVIDADE_MIN,
     }

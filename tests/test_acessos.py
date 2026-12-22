@@ -62,6 +62,7 @@ assert "inválidos" in erro(lambda: auth.autenticar("amanda.cicaglioni", "errada
 novo = auth.autenticar("ninguem.aqui", "rede-ok")                                   # está no AD, não na planilha
 assert novo["perfil"] == "leitor" and U("ninguem.aqui")["nome"] == "Ninguem Aqui (AD)"
 assert all(acessos.nivel_painel(novo, p) == "leitor" for p in ("custo", "pps", "suprimentos", "ti"))
+assert acessos.areas_sem_acesso(novo) == {"comercial", "financeiro"}   # áreas fechadas: Sem acesso por padrão
 acessos.salvar("ninguem.aqui", {"ativo": False}, "felipe.santos")
 assert "bloqueado" in erro(lambda: auth.autenticar("ninguem.aqui", "rede-ok"))
 assert "inválidos" in erro(lambda: auth.autenticar("ninguem.aqui", "errada"), auth.SenhaErrada)   # AD vem antes
@@ -72,14 +73,27 @@ auth._falhas.clear()
 
 # ---------- página Acessos
 L = acessos.listar()
-assert [m["id"] for m in L["modulos"]] == ["orcamento", "plan", "pps", "suprimentos", "gestaoitens", "maoobra", "diario", "ti"]
+assert [m["id"] for m in L["modulos"]] == ["orcamento", "plan", "pps", "suprimentos", "gestaoitens", "maoobra", "diario", "ti", "comercial", "financeiro"]
 assert next(u for u in L["usuarios"] if u["username"] == "amanda.cicaglioni")["ultimo_login"]
 assert "Nível inválido" in erro(lambda: acessos.salvar("amanda.cicaglioni", {"niveis": {"ti": "editor"}}, "felipe.santos"), acessos.ErroAcesso)
-assert "próprio" in erro(lambda: acessos.salvar("felipe.santos", {"master": False}, "felipe.santos"), acessos.ErroAcesso)
+assert "próprio" in erro(lambda: acessos.salvar("felipe.santos", {"perfil": "leitor"}, "felipe.santos"), acessos.ErroAcesso)
+assert "Perfil inválido" in erro(lambda: acessos.salvar("amanda.cicaglioni", {"perfil": "rei"}, "felipe.santos"), acessos.ErroAcesso)
 assert "inválido" in erro(lambda: acessos.salvar("a b", {}, "felipe.santos"), acessos.ErroAcesso)
 acessos.salvar("novo.usuario", {"nome": "Novo Usuário", "ativo": True}, "felipe.santos")
 acessos.salvar("novo.usuario", {"niveis": {"pps": "editor"}}, "felipe.santos")
 assert acessos.nivel_painel(U("novo.usuario"), "pps") == "editor" and acessos.nivel_painel(U("novo.usuario"), "plan") == "leitor"
+acessos.salvar("novo.usuario", {"niveis": {"comercial": "leitor"}}, "felipe.santos")
+assert acessos.areas_sem_acesso(U("novo.usuario")) == {"financeiro"}
+
+# ---------- Diretoria: abre tudo, só leitura, mesmo com nível Sem acesso ou editor na linha
+acessos.salvar("dir.teste", {"nome": "Diretor", "perfil": "diretoria", "niveis": {"pps": "nenhum", "suprimentos": "editor"}}, "felipe.santos")
+d = U("dir.teste")
+assert all(acessos.nivel_painel(d, p) == "leitor" for p in ("pps", "suprimentos", "custo", "painel-novo"))
+assert acessos.nivel_banco(d, "faoliva_controle_suprimentos") == "leitor" and not acessos.areas_sem_acesso(d) and not acessos.paineis_sem_acesso(d)
+acessos.salvar("lorena.jesus", {"perfil": "diretoria"}, "felipe.santos")
+r = acessos.carregar(CSV)                       # a planilha não tira a Diretoria (nem de quem está nela, nem de quem está fora)
+assert U("lorena.jesus")["perfil"] == "diretoria" and U("dir.teste")["perfil"] == "diretoria" and "dir.teste" in r["fora"]
+assert acessos.areas_sem_acesso(U("amanda.cicaglioni")) == {"comercial", "financeiro"}   # CSV sem as colunas novas: padrão
 
 # ---------- painéis de Suprimentos: Preenchimento entra como quem preenche; modo de teste desligado
 trecho = ("const MODO_TESTE = true;\nfunction restaurarSessao(){\n  let u = null; try { u = JSON.parse(sessionStorage.getItem('%s') || 'null'); } catch(e){}\n}"
@@ -131,6 +145,7 @@ if TestClient:
 
     # Sem acesso (ex.: Financeiro): o painel some do portal, não abre nem pelo link e os dados não saem
     v = entrar("visitante.financeiro")
+    assert not {"comercial", "financeiro"} & {x["id"] for x in v.get("/api/portal").json()}   # 1º login pelo AD: sem Comercial e Financeiro
     assert '"nivel": "leitor"' in v.get("/api/boot.js?p=suprimentos").text
     assert [p["key"] for a in v.get("/api/portal").json() for p in a["paineis"]] == ["suprimentos"]
     assert m.put("/api/admin/acessos/visitante.financeiro", json={"niveis": {"suprimentos": "nenhum", "pps": "nenhum"}}).status_code == 200
@@ -143,6 +158,15 @@ if TestClient:
     assert "podeGravar" in v.get("/api/boot.js?p=suprimentos").text and '"nivel": "nenhum"' in v.get("/api/boot.js?p=suprimentos").text
     assert v.get("/api/pps/congelados", params={"chave": "sap|geral"}).status_code == 403
     assert v.get("/api/gestao-itens/atualizar").status_code == 200   # gestão de itens continua leitura
+    # áreas fechadas: o card some; Diretoria vê tudo e não abre o Admin
+    assert not {"comercial", "financeiro"} & {x["id"] for x in a.get("/api/portal").json()}
+    assert "seguranca" in {x["id"] for x in a.get("/api/portal").json()}
+    dr = entrar("dir.teste")
+    assert {"comercial", "financeiro", "seguranca"} <= {x["id"] for x in dr.get("/api/portal").json()}
+    assert '"perfilNome": "Diretoria"' in dr.get("/api/boot.js").text and dr.get("/api/admin/acessos").status_code == 403
+    assert put(dr, "faoliva_controle_suprimentos", [{"o": "s", "p": ["itens", 0], "v": 1}]).status_code == 403
+    assert "app/acessos.py" in erro(lambda: modulos.publicar("comercial", b"<html><body>x</body></html>", "v.html", "teste", painel="vendas"),
+                                    modulos.ErroPublicar)
     print("rotas: ok")
 else:
     print("rotas: puladas (sem httpx)")

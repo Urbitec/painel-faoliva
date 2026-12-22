@@ -20,7 +20,7 @@ from pathlib import Path
 
 from sqlalchemy import desc, func, select
 
-from . import areas as AREAS_CFG
+from . import acessos, areas as AREAS_CFG
 from . import bundle, config
 from .db import engine, painel_versoes as PV, paineis as P, versoes as V_ANTIGAS
 
@@ -209,6 +209,10 @@ def publicar(area: str, conteudo: bytes, arquivo: str, usuario: str, painel: str
                 raise ErroPublicar(f"O painel '{painel}' é da área {AREAS_CFG.nome(reg[painel]['area'])}, não de {AREAS_CFG.nome(area)}.")
             meta = {"nome": _titulo(texto) or painel, "ico": "barras", "desc": _descricao(texto), "tags": []}
             entradas.append((painel, meta, texto))
+    for k, _, _ in entradas:
+        if acessos.area_fechada_sem_painel(area, k):
+            raise ErroPublicar(f"'{k}' é de {AREAS_CFG.nome(area)}, que só abre para quem for liberado: inclua o painel e "
+                               "os bancos dele no módulo em app/acessos.py antes de publicar.")
     if not entradas:
         raise ErroPublicar(f"Nenhum painel de {AREAS_CFG.nome(area)} neste arquivo."
                            + (f" Veio: {', '.join(k + ' (' + m + ')' for k, m in ignorados)}." if ignorados else ""))
@@ -311,9 +315,9 @@ def ler(key: str):
     return _cache[ch], f'"{key}-{r.versao_id}"'
 
 
-def portal(ver_ocultos: bool = False, esconder: set = frozenset()) -> list:
+def portal(ver_ocultos: bool = False, esconder: set = frozenset(), areas_fora: set = frozenset()) -> list:
     """Painéis do portal. Ocultos só entram para administrador (ver_ocultos), marcados como oculto.
-    esconder: painéis em que a pessoa está "Sem acesso" (Admin > Acessos)."""
+    esconder: painéis em que a pessoa está "Sem acesso" (Admin > Acessos); areas_fora: áreas fechadas sem acesso."""
     q = select(P).where(P.c.versao_id.isnot(None)).order_by(P.c.ordem, P.c.key)
     if not ver_ocultos:
         q = q.where(P.c.oculto.is_(False))
@@ -326,7 +330,7 @@ def portal(ver_ocultos: bool = False, esconder: set = frozenset()) -> list:
         por_area.setdefault(r["area"], []).append({"key": r["key"], "nome": r["nome"], "ico": r["ico"],
                                                   "desc": r["descricao"] or "", "tags": json.loads(r["tags"] or "[]"),
                                                   "oculto": bool(r["oculto"])})
-    return [{**a, "paineis": por_area.get(a["id"], [])} for a in AREAS_CFG.AREAS]
+    return [{**a, "paineis": por_area.get(a["id"], [])} for a in AREAS_CFG.AREAS if a["id"] not in areas_fora]
 
 
 def admin() -> list:

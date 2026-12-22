@@ -5,13 +5,17 @@ Cada pessoa tem um nível em cada módulo da planilha:
     leitor  Somente leitura
     editor  Preenchimento (Plano de Suprimentos e Gestão de Itens) ou Planejamento/Apontamento (PPS)
     admin   Administrador do módulo (atualiza a base, apaga, restaura)
-Sem linha na tabela = leitor. A senha é a da rede (AD): quem não está aqui entra no primeiro login
+Sem linha na tabela = o padrão do módulo: leitor, ou nenhum nas áreas fechadas (Comercial, Financeiro),
+que só abrem para quem for liberado ali. Diretoria (usuarios.perfil = 'diretoria') abre tudo, sempre como
+Somente leitura, e não abre o Admin. A senha é a da rede (AD): quem não está aqui entra no primeiro login
 como Somente leitura em tudo; para tirar, Bloqueado. Master (usuarios.perfil = 'admin') abre o Admin do portal:
 acessos, versões e painéis ocultos. O nível nos módulos é à parte, mesmo para o Master.
 
 Painel novo que não está em MODULOS: só leitura, e Master grava. Para liberar, inclua aqui.
+Painel novo em Comercial ou Financeiro: inclua em "paineis" e "bancos" do módulo ANTES de publicar
+(a publicação recusa painel dessas áreas que não está aqui, para os dados não ficarem abertos a todos).
 
-Carga da planilha (troca os níveis de quem está nela; quem não está vira Somente leitura em tudo):
+Carga da planilha (troca os níveis de quem está nela; quem não está volta ao padrão de cada módulo):
     venv/bin/python -m app.acessos carregar deploy/acessos_planilha.csv --simular
     venv/bin/python -m app.acessos carregar deploy/acessos_planilha.csv
 """
@@ -41,7 +45,13 @@ MODULOS = [
     {"id": "diario", "nome": "Indicadores Diário de Obras", "area": "Mão de Obra/Diário de Obra", "editor": None,
      "paineis": ["diario"], "bancos": ["faoliva_diario_obras", "faoliva-diario-obras"]},
     {"id": "ti", "nome": "TI", "area": "TI", "editor": None, "paineis": ["ti", "ti_indicadores"], "bancos": ["faoliva-ti"]},
+    # áreas fechadas: o card some do portal de quem está Sem acesso (o padrão)
+    {"id": "comercial", "nome": "Comercial", "area": "Comercial", "editor": None, "area_id": "comercial", "padrao": "nenhum",
+     "paineis": [], "bancos": []},
+    {"id": "financeiro", "nome": "Financeiro", "area": "Financeiro", "editor": None, "area_id": "financeiro", "padrao": "nenhum",
+     "paineis": [], "bancos": []},
 ]
+PERFIS = ("leitor", "diretoria", "admin")       # usuarios.perfil: comum, Diretoria, Master
 NIVEIS = ("nenhum", "leitor", "editor", "admin")
 ORDEM = {n: i - 1 for i, n in enumerate(NIVEIS)}     # nenhum -1, leitor 0, editor 1, admin 2
 POR_ID = {m["id"]: m for m in MODULOS}
@@ -54,27 +64,45 @@ class ErroAcesso(ValueError):
     pass
 
 
-def _nivel(username: str, modulo: dict | None, master: bool) -> str:
+def _nivel(u: dict, modulo: dict | None) -> str:
+    if u["perfil"] == "diretoria":
+        return "leitor"
     if not modulo:
-        return "admin" if master else "leitor"
+        return "admin" if u["perfil"] == "admin" else "leitor"
     with engine.connect() as c:
-        n = c.execute(select(A.c.nivel).where(A.c.username == username, A.c.modulo == modulo["id"])).scalar()
-    return n if n in NIVEIS else "leitor"
+        n = c.execute(select(A.c.nivel).where(A.c.username == u["username"], A.c.modulo == modulo["id"])).scalar()
+    return n if n in NIVEIS else modulo.get("padrao", "leitor")
 
 
 def nivel_painel(u: dict, painel: str) -> str:
-    return _nivel(u["username"], POR_PAINEL.get(painel), u["perfil"] == "admin")
+    return _nivel(u, POR_PAINEL.get(painel))
 
 
 def nivel_banco(u: dict, banco: str) -> str:
-    return _nivel(u["username"], POR_BANCO.get(banco), u["perfil"] == "admin")
+    return _nivel(u, POR_BANCO.get(banco))
+
+
+def _modulos_sem_acesso(u: dict) -> list:
+    if u["perfil"] == "diretoria":
+        return []
+    with engine.connect() as c:
+        tem = {r.modulo: r.nivel for r in c.execute(select(A.c.modulo, A.c.nivel).where(A.c.username == u["username"]))}
+    return [m for m in MODULOS if tem.get(m["id"], m.get("padrao", "leitor")) == "nenhum"]
 
 
 def paineis_sem_acesso(u: dict) -> set:
     """Painéis que somem do portal desta pessoa (módulos com nível "Sem acesso")."""
-    with engine.connect() as c:
-        mods = [r.modulo for r in c.execute(select(A.c.modulo).where(A.c.username == u["username"], A.c.nivel == "nenhum"))]
-    return {p for m in mods if m in POR_ID for p in POR_ID[m]["paineis"]}
+    return {p for m in _modulos_sem_acesso(u) for p in m["paineis"]}
+
+
+def areas_sem_acesso(u: dict) -> set:
+    """Áreas fechadas (Comercial, Financeiro) cujo card some do portal desta pessoa."""
+    return {m["area_id"] for m in _modulos_sem_acesso(u) if m.get("area_id")}
+
+
+def area_fechada_sem_painel(area: str, painel: str) -> bool:
+    """Publicação: painel de área fechada que ainda não está em MODULOS (ficaria aberto a todos)."""
+    return any(m.get("area_id") == area and painel not in m["paineis"] for m in MODULOS)
 
 
 # ------------------------------------------------------------------ página Acessos do Admin
@@ -89,8 +117,8 @@ def listar() -> dict:
     return {
         "modulos": [{k: m[k] for k in ("id", "nome", "area", "editor")} for m in MODULOS],
         "usuarios": [{"username": u["username"], "nome": u["nome"] or u["username"], "master": u["perfil"] == "admin",
-                      "ativo": bool(u["ativo"]), "ultimo_login": u["ultimo_login"],
-                      "niveis": {m["id"]: por_u.get(u["username"], {}).get(m["id"], "leitor") for m in MODULOS}}
+                      "perfil": u["perfil"] if u["perfil"] in PERFIS else "leitor", "ativo": bool(u["ativo"]), "ultimo_login": u["ultimo_login"],
+                      "niveis": {m["id"]: por_u.get(u["username"], {}).get(m["id"], m.get("padrao", "leitor")) for m in MODULOS}}
                      for u in us],
     }
 
@@ -113,18 +141,20 @@ def _gravar_niveis(c, username: str, niveis: dict):
 
 
 def salvar(username: str, dados: dict, quem: str) -> None:
-    """Cria ou altera uma pessoa. dados: nome, master, ativo, niveis {modulo: nivel} (todos opcionais)."""
+    """Cria ou altera uma pessoa. dados: nome, perfil (leitor, diretoria, admin = Master), ativo, niveis {modulo: nivel} (todos opcionais)."""
     username = (username or "").strip().lower()
     if not RX_USUARIO.match(username):
         raise ErroAcesso("Usuário inválido. Use o do e-mail, sem o @ (ex.: joao.silva).")
     niveis = _validar_niveis(dados.get("niveis") or {})
-    if username == quem and (dados.get("master") is False or dados.get("ativo") is False):
+    if "perfil" in dados and dados["perfil"] not in PERFIS:
+        raise ErroAcesso("Perfil inválido.")
+    if username == quem and (dados.get("perfil", "admin") != "admin" or dados.get("ativo") is False):
         raise ErroAcesso("Você não pode tirar o seu próprio acesso de Master nem bloquear o seu usuário.")
     valores = {}
     if "nome" in dados:
         valores["nome"] = str(dados["nome"] or "").strip()[:200] or username
-    if "master" in dados:
-        valores["perfil"] = "admin" if dados["master"] else "leitor"
+    if "perfil" in dados:
+        valores["perfil"] = dados["perfil"]
     if "ativo" in dados:
         valores["ativo"] = bool(dados["ativo"])
     with engine.begin() as c:
@@ -141,12 +171,12 @@ def salvar(username: str, dados: dict, quem: str) -> None:
 # ------------------------------------------------------------------ carga da planilha
 
 def ler_csv(caminho: str) -> list[dict]:
-    """CSV com ';': usuario;nome;master;<um nível por módulo, na ordem de MODULOS>."""
-    cab = ["usuario", "nome", "master"] + [m["id"] for m in MODULOS]
+    """CSV com ';': usuario;nome;master;<um nível por módulo>. Módulo sem coluna fica no padrão dele."""
     with open(caminho, encoding="utf-8-sig", newline="") as f:
         linhas = list(csv.reader(f, delimiter=";"))
-    if not linhas or [x.strip() for x in linhas[0]] != cab:
-        raise ErroAcesso("Cabeçalho do CSV diferente de: " + ";".join(cab))
+    cab = [x.strip() for x in linhas[0]] if linhas else []
+    if cab[:3] != ["usuario", "nome", "master"] or any(x not in POR_ID for x in cab[3:]) or len(set(cab)) != len(cab):
+        raise ErroAcesso("Cabeçalho do CSV deve ser usuario;nome;master; e depois módulos de: " + ";".join(POR_ID))
     saida, vistos = [], set()
     for i, ln in enumerate(linhas[1:], start=2):
         if not any(x.strip() for x in ln):
@@ -161,7 +191,7 @@ def ler_csv(caminho: str) -> list[dict]:
             continue        # a planilha repete gente; vale a primeira linha
         vistos.add(un)
         try:
-            niveis = _validar_niveis({m["id"]: d[m["id"]] for m in MODULOS})
+            niveis = _validar_niveis({m: d[m] for m in cab[3:]})
         except ErroAcesso as e:
             raise ErroAcesso(f"Linha {i}: {e}") from e
         saida.append({"username": un, "nome": d["nome"] or un, "master": d["master"] == "1", "niveis": niveis})
@@ -175,9 +205,9 @@ def carregar(caminho: str, simular: bool = False) -> dict:
         raise ErroAcesso("Nenhum Master na planilha: ninguém conseguiria abrir o Admin.")
     with engine.connect() as c:
         tx = c.begin()
-        existentes = {r.username: r for r in c.execute(select(U.c.username)).all()}
-        for p in pessoas:
-            perfil = "admin" if p["master"] else "leitor"
+        existentes = {r.username: r.perfil for r in c.execute(select(U.c.username, U.c.perfil)).all()}
+        for p in pessoas:   # Diretoria se marca no Admin; a planilha não tira
+            perfil = "admin" if p["master"] else "diretoria" if existentes.get(p["username"]) == "diretoria" else "leitor"
             if p["username"] in existentes:
                 c.execute(U.update().where(U.c.username == p["username"]).values(perfil=perfil, ativo=True))
                 res["atualizados"].append(p["username"])
@@ -188,9 +218,9 @@ def carregar(caminho: str, simular: bool = False) -> dict:
             c.execute(A.delete().where(A.c.username == p["username"]))
             _gravar_niveis(c, p["username"], p["niveis"])
         na_planilha = {p["username"] for p in pessoas}
-        for un in existentes:
+        for un, perfil in existentes.items():
             if un not in na_planilha:   # fora da planilha: Somente leitura em tudo (bloquear é à mão, em Acessos)
-                c.execute(U.update().where(U.c.username == un).values(perfil="leitor"))
+                c.execute(U.update().where(U.c.username == un).values(perfil="diretoria" if perfil == "diretoria" else "leitor"))
                 c.execute(A.delete().where(A.c.username == un))
                 res["fora"].append(un)
         tx.rollback() if simular else tx.commit()
@@ -211,7 +241,7 @@ def main(argv: list[str]) -> int:
     print(("SIMULAÇÃO (nada foi gravado)\n" if "--simular" in argv else "") +
           f"Novos: {len(r['novos'])}\nJá existiam (níveis trocados pelos da planilha): {len(r['atualizados'])}\n"
           f"Master: {', '.join(r['masters'])}\n"
-          f"Fora da planilha (ficam Somente leitura em tudo): {', '.join(r['fora']) or 'ninguém'}")
+          f"Fora da planilha (ficam no padrão: Somente leitura, e Sem acesso em Comercial e Financeiro): {', '.join(r['fora']) or 'ninguém'}")
     return 0
 
 
