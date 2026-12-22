@@ -28,6 +28,12 @@ INATIVIDADE_MIN = int(os.getenv("INATIVIDADE_MIN", "30"))     # desloga quem fic
 SESSAO_MAX_HORAS = int(os.getenv("SESSAO_MAX_HORAS", "12"))   # limite absoluto da sessão
 COOKIE_SEGURO = _bool("COOKIE_SEGURO", True)                   # True quando acessado por HTTPS (NPM)
 
+# AD / LDAP: só confere a senha; quem entra e o que pode fica em Admin > Acessos
+AUTH_MODE = os.getenv("AUTH_MODE", "ldap")                     # ldap | dev (dev = aceita qualquer senha, só para teste local)
+LDAP_SERVER = os.getenv("LDAP_SERVER", "ldap://FAO1AD01")
+LDAP_DOMAIN = os.getenv("LDAP_DOMAIN", "grupo.local")
+LDAP_BASE_DN = os.getenv("LDAP_BASE_DN", "DC=grupo,DC=local")
+
 # Arquivos
 DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
 STATIC_DIR = BASE_DIR / "app" / "static"

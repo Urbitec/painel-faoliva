@@ -1,7 +1,7 @@
 # Painel F A Oliva
 
 Portal dos painéis da Engenharia (Orçamento/Custo, Planejamento, Suprimentos…) com
-login próprio, acesso por módulo e os dados guardados no servidor.
+login do AD, acesso por módulo e os dados guardados no servidor.
 
 ## Como funciona (resumo)
 
@@ -66,7 +66,7 @@ Fica registrado quem ocultou e quando (passe o mouse na etiqueta).
 ```
 app/
   main.py        rotas (páginas, login, API dos dados, admin)
-  auth.py        login (senha criada no primeiro acesso) + sessão com inatividade
+  auth.py        login no AD (ldap3; fora de Admin > Acessos entra só leitura) + sessão com inatividade
   acessos.py     módulos da planilha de acessos e o nível de cada pessoa em cada um
   kv.py          dados dos painéis: merge por campo + histórico
   congelados.py  PPS: backup de cada semana congelada + PPS inteiro, restaurar/desfazer (aba ❄ Congelados)
@@ -115,7 +115,7 @@ venv/bin/pip install -r requirements.txt
 # 3) configuração
 cp .env.example .env
 python3 -c "import secrets;print(secrets.token_hex(32))"   # cola em SECRET_KEY (obrigatório: sem ela o serviço não sobe)
-nano .env      # senha do banco
+nano .env      # senha do banco, LDAP_*
 venv/bin/python -m app.acessos carregar deploy/acessos_planilha.csv   # quem entra e o que pode (Master abre o Admin)
 
 # 4) primeira versão dos painéis
@@ -251,10 +251,10 @@ tar czf /backup/painel_engenharia_data_$(date +%F).tgz -C /opt/painel-faoliva da
 ## Teste local
 
 ```bash
-export DATABASE_URL=sqlite:////tmp/pe.db COOKIE_SEGURO=0 DATA_DIR=/tmp/pe-data SECRET_KEY=teste-local
+export DATABASE_URL=sqlite:////tmp/pe.db AUTH_MODE=dev COOKIE_SEGURO=0 DATA_DIR=/tmp/pe-data
 python -m app.acessos carregar deploy/acessos_planilha.csv
 for a in orcamento planejamento suprimentos; do python -m app.publicar $a Painel_Engenharia_FA_Oliva_20.html; done
 uvicorn app.main:app --port 8030
 ```
 
-No primeiro login de cada usuário a tela pede para repetir a senha e cria.
+`AUTH_MODE=dev` aceita qualquer senha para quem está em Acessos — **nunca usar no servidor**.

@@ -1,6 +1,6 @@
 """Painel F A Oliva.
 
-Portal dos painéis da Engenharia com login próprio, acesso por módulo e dados guardados no servidor.
+Portal dos painéis da Engenharia com login do AD, acesso por módulo e dados guardados no servidor.
 """
 import json
 import logging
@@ -24,8 +24,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("painel")
 
 # Com a chave padrão qualquer um forja o cookie de sessão (e entra como admin).
-if config.SECRET_KEY in ("", "troque-esta-chave", "TROCAR"):
+if config.AUTH_MODE != "dev" and config.SECRET_KEY in ("", "troque-esta-chave", "TROCAR"):
     raise RuntimeError("Defina SECRET_KEY no .env (python3 -c \"import secrets;print(secrets.token_hex(32))\").")
+if config.AUTH_MODE == "dev":
+    log.warning("AUTH_MODE=dev: qualquer senha entra. Nunca use no servidor.")
 
 MAX_CORPO = 64 * 1024 * 1024   # maior gravação aceita (já descompactada)
 # o Windows pode registrar .js como text/plain e, com nosniff, o navegador recusa os scripts
@@ -87,7 +89,7 @@ def inicio(request: Request):
     u = auth.usuario_atual(request)
     if not u:
         return RedirectResponse("/login")
-    if not any(a["paineis"] for a in modulos.portal(ver_ocultos=u["perfil"] == "admin")):
+    if not any(a["paineis"] for a in modulos.portal(ver_ocultos=u["perfil"] == "admin", esconder=acessos.paineis_sem_acesso(u))):
         return _html_estatico("sem_versao.html")
     return _html_estatico("portal.html")
 
@@ -95,7 +97,7 @@ def inicio(request: Request):
 @app.get("/api/portal")
 def api_portal(request: Request):
     u = auth.exigir(request, renovar=False)
-    return modulos.portal(ver_ocultos=u["perfil"] == "admin")
+    return modulos.portal(ver_ocultos=u["perfil"] == "admin", esconder=acessos.paineis_sem_acesso(u))
 
 
 @app.get("/p/{key}", include_in_schema=False)
@@ -103,7 +105,7 @@ def painel(key: str, request: Request):
     u = auth.exigir(request)
     if not key.replace("_", "").replace("-", "").isalnum():
         raise HTTPException(404)
-    if u["perfil"] != "admin" and modulos.oculto(key):   # nem pelo link direto
+    if (u["perfil"] != "admin" and modulos.oculto(key)) or acessos.nivel_painel(u, key) == "nenhum":   # nem pelo link direto
         raise HTTPException(404, "Painel não encontrado.")
     r = _servir_painel(request, key)
     if r is None:
@@ -159,9 +161,7 @@ def logo():
 @app.post("/api/login")
 def api_login(request: Request, dados: dict = Body(...)):
     try:
-        u = auth.autenticar(dados.get("username", ""), dados.get("senha", ""), dados.get("confirmar"))
-    except auth.PrimeiroAcesso as e:
-        raise HTTPException(409, str(e)) from e
+        u = auth.autenticar(dados.get("username", ""), dados.get("senha", ""))
     except auth.ErroLogin as e:
         log.info("login recusado: %s (%s)", dados.get("username"), e)
         raise HTTPException(401, str(e)) from e
@@ -199,23 +199,28 @@ def boot_js(request: Request, p: str = ""):
     }
     js = ("window.__PE=" + json.dumps(dados, ensure_ascii=False) + ";"
           "window.__PE.admin=function(){return window.__PE.nivel==='admin';};"
-          "window.__PE.podeGravar=function(){return window.__PE.nivel!=='leitor';};")
+          "window.__PE.podeGravar=function(){var n=window.__PE.nivel;return n==='editor'||n==='admin';};")
     return Response(js, media_type="application/javascript")
 
 
 # ---------------- dados dos painéis ----------------
 
+def _sem_acesso(u: dict, banco: str):
+    if acessos.nivel_banco(u, banco) == "nenhum":
+        raise HTTPException(403, "Você não tem acesso a este painel.")
+
+
 @app.get("/api/kv")
 def api_kv_ler(request: Request, banco: str, store: str, chave: str):
-    auth.exigir(request, renovar=False)
+    _sem_acesso(auth.exigir(request, renovar=False), banco)
     valor, ver = kv.ler(banco, store, chave)
     return {"versao": ver, "valor": valor}
 
 
 @app.get("/api/kv/versoes")
 def api_kv_versoes(request: Request, bancos: str = Query("")):
-    auth.exigir(request, renovar=False)  # consulta automática não conta como atividade
-    lista = [b for b in bancos.split(",") if b][:20]
+    u = auth.exigir(request, renovar=False)  # consulta automática não conta como atividade
+    lista = [b for b in bancos.split(",") if b and acessos.nivel_banco(u, b) != "nenhum"][:20]
     return kv.versoes(lista) if lista else {}
 
 
@@ -241,7 +246,7 @@ async def api_kv_gravar(request: Request):
         raise HTTPException(400, "Requisição inválida.")
     chave = str(chave)
     nivel = acessos.nivel_banco(u, banco)
-    if nivel == "leitor":
+    if acessos.ORDEM[nivel] < acessos.ORDEM["editor"]:
         raise HTTPException(403, "Seu acesso a este painel é somente leitura.")
     if nivel != "admin" and any(not o.get("p") for o in ops) and kv.existe(banco, store, chave):
         raise HTTPException(403, "Substituir a base inteira é só para o Administrador do painel.")
@@ -269,7 +274,8 @@ def api_kv_apagar(request: Request, banco: str, store: str, chave: str):
 
 @app.get("/api/gestao-itens/atualizar")
 def api_gi_situacao(request: Request):
-    auth.exigir(request, renovar=False)
+    if acessos.nivel_painel(auth.exigir(request, renovar=False), "gestaoitens") == "nenhum":
+        raise HTTPException(403, "Você não tem acesso a este painel.")
     from . import gestao_itens
     return gestao_itens.situacao()
 
@@ -278,13 +284,20 @@ def api_gi_situacao(request: Request):
 def api_gi_atualizar(request: Request):
     u = auth.exigir(request)
     from . import gestao_itens
-    if acessos.nivel_painel(u, "gestaoitens") == "leitor":
+    if acessos.ORDEM[acessos.nivel_painel(u, "gestaoitens")] < acessos.ORDEM["editor"]:
         raise HTTPException(403, "Seu acesso a este painel é somente leitura.")
     log.info("gestão de itens: atualização do Mega pedida por %s", u["username"])
     return gestao_itens.disparar(u["username"])
 
 
 # ---------------- PPS: backup das semanas congeladas ----------------
+
+def _ver_pps(request: Request) -> dict:
+    u = auth.exigir(request, renovar=False)
+    if acessos.nivel_painel(u, "pps") == "nenhum":
+        raise HTTPException(403, "Você não tem acesso ao PPS.")
+    return u
+
 
 def _admin_pps(request: Request) -> dict:
     u = auth.exigir(request)
@@ -295,7 +308,7 @@ def _admin_pps(request: Request) -> dict:
 
 @app.get("/api/pps/congelados")
 def api_congelados(request: Request, chave: str):
-    auth.exigir(request, renovar=False)
+    _ver_pps(request)
     if not chave or len(chave) > 50:
         raise HTTPException(400, "Informe a obra/PPS.")
     try:
@@ -307,7 +320,7 @@ def api_congelados(request: Request, chave: str):
 
 @app.get("/api/pps/congelados/{cid}")
 def api_congelado(cid: int, request: Request):
-    auth.exigir(request, renovar=False)
+    _ver_pps(request)
     d = congelados.obter(cid)
     if not d:
         raise HTTPException(404, "Congelamento não encontrado.")
@@ -317,7 +330,7 @@ def api_congelado(cid: int, request: Request):
 @app.get("/api/pps/congelados/{cid}/completo")
 def api_congelado_completo(cid: int, request: Request):
     """O PPS inteiro como estava ao congelar (para ver na tela, sem gravar)."""
-    auth.exigir(request, renovar=False)
+    _ver_pps(request)
     linha, doc = congelados.completo(cid)
     if not linha:
         raise HTTPException(404, "Congelamento não encontrado.")
@@ -340,14 +353,14 @@ def api_congelado_restaurar(cid: int, request: Request):
 
 @app.get("/api/pps/restauracoes")
 def api_restauracoes(request: Request, chave: str):
-    auth.exigir(request, renovar=False)
+    _ver_pps(request)
     return congelados.listar_restauracoes(chave)
 
 
 @app.get("/api/pps/restauracoes/{rid}/antes")
 def api_restauracao_antes(rid: int, request: Request):
     """O PPS como estava antes de uma restauração (para ver na tela)."""
-    auth.exigir(request, renovar=False)
+    _ver_pps(request)
     linha, doc = congelados.estado_antes(rid)
     if not linha:
         raise HTTPException(404, "Restauração não encontrada.")
@@ -387,17 +400,6 @@ def adm_acesso_salvar(username: str, request: Request, dados: dict = Body(...)):
     except acessos.ErroAcesso as e:
         raise HTTPException(400, str(e)) from e
     log.info("acessos: %s alterou %s: %s", eu["username"], username, json.dumps(dados, ensure_ascii=False))
-    return {"ok": True}
-
-
-@app.delete("/api/admin/acessos/{username}/senha")
-def adm_acesso_senha(username: str, request: Request):
-    eu = _admin(request)
-    try:
-        acessos.apagar_senha(username)
-    except acessos.ErroAcesso as e:
-        raise HTTPException(404, str(e)) from e
-    log.info("acessos: %s apagou a senha de %s", eu["username"], username)
     return {"ok": True}
 
 

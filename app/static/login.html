@@ -33,7 +33,7 @@ label{display:block;font-size:12.5px;font-weight:700;margin:0 0 6px;color:var(--
   <form class="box" id="f" autocomplete="on" novalidate>
     <img class="logo" src="/logo.png" alt="F A Oliva">
     <h1>Painel <b>F A Oliva</b></h1>
-    <p class="sub">Entre com o seu usuário e a senha do Painel</p>
+    <p class="sub">Entre com o usuário e a senha da rede</p>
     <div class="msg info hidden" id="info" role="status"></div>
     <div class="msg erro hidden" id="erro" role="alert"></div>
     <label for="u">Usuário</label>
@@ -44,12 +44,8 @@ label{display:block;font-size:12.5px;font-weight:700;margin:0 0 6px;color:var(--
       <button type="button" class="olho" id="olho" aria-controls="s" aria-pressed="false">Mostrar</button>
     </div>
     <p class="caps hidden" id="caps">Caps Lock está ligado.</p>
-    <div class="hidden" id="novo">
-      <label for="c">Repita a senha</label>
-      <input class="campo" id="c" name="confirmar" type="password" autocomplete="new-password">
-    </div>
     <button class="btn" id="b" type="submit">Entrar</button>
-    <p class="dica">O usuário é o seu e-mail sem o @faoliva.com.br.<br>No primeiro acesso, você mesmo cria a sua senha.<br>Esqueceu a senha? Fale com a TI.</p>
+    <p class="dica">Mesmo usuário e senha do computador.<br>Problemas para entrar? Fale com a TI.</p>
   </form>
 </main>
 <footer class="rodape">© Painel F A Oliva</footer>
@@ -72,16 +68,6 @@ $('olho').onclick = () => {
   $('olho').setAttribute('aria-pressed', ver);
   $('s').focus();
 };
-// primeiro acesso: o servidor responde 409 e a tela pede para repetir a senha
-let primeiro = false;
-function modoPrimeiro(on) {
-  primeiro = on;
-  $('novo').classList.toggle('hidden', !on);
-  $('s').autocomplete = on ? 'new-password' : 'current-password';
-  $('b').textContent = on ? 'Criar senha e entrar' : 'Entrar';
-}
-$('u').addEventListener('input', () => { if (primeiro) { modoPrimeiro(false); $('info').classList.add('hidden'); } });
-
 ['keydown', 'keyup'].forEach(t => $('s').addEventListener(t, e => {
   if (e.getModifierState) $('caps').classList.toggle('hidden', !e.getModifierState('CapsLock'));
 }));
@@ -91,25 +77,16 @@ $('f').onsubmit = async e => {
   const b = $('b'), er = $('erro');
   if (!$('u').value.trim()) { $('u').focus(); return; }
   if (!$('s').value) { $('s').focus(); return; }
-  if (primeiro && !$('c').value) { $('c').focus(); return; }
   b.disabled = true; b.textContent = 'Entrando…'; er.classList.add('hidden');
-  const corpo = { username: $('u').value, senha: $('s').value };
-  if (primeiro) corpo.confirmar = $('c').value;
   try {
-    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('u').value, senha: $('s').value }) });
     const d = await r.json().catch(() => ({}));
-    if (r.status === 409) {
-      modoPrimeiro(true); b.disabled = false;
-      $('info').textContent = (d.detail || 'Primeiro acesso.') + ' Repita abaixo para confirmar (mínimo 8 caracteres).';
-      $('info').classList.remove('hidden'); $('c').value = ''; $('c').focus();
-      return;
-    }
     if (!r.ok) throw new Error(d.detail || 'Não foi possível entrar.');
     location.href = destino();
   } catch (x) {
     er.textContent = x.message; er.classList.remove('hidden');
-    b.disabled = false; modoPrimeiro(primeiro);
-    if (primeiro) { $('c').value = ''; $('s').select(); } else $('s').select();
+    b.disabled = false; b.textContent = 'Entrar'; $('s').select();
   }
 };
 </script>

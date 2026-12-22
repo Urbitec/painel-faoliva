@@ -1,4 +1,4 @@
-"""Acessos sem AD: senha criada no primeiro acesso, nível por módulo (planilha), Master no Admin.
+"""Login pelo AD (simulado) só para quem está em Acessos; nível por módulo (planilha); Master no Admin.
 python -m tests.test_acessos      (usa um SQLite temporário; não mexe no banco do servidor)"""
 import os
 import tempfile
@@ -12,6 +12,14 @@ from sqlalchemy import select  # noqa: E402
 from app import acessos, auth, bundle  # noqa: E402
 from app.db import engine, init, usuarios  # noqa: E402
 
+# AD simulado: a senha certa de todo mundo é "rede-ok"
+def ad_falso(username, senha):
+    if senha != "rede-ok":
+        raise auth.SenhaErrada("Usuário ou senha inválidos.")
+    return {"nome": username.replace(".", " ").title() + " (AD)", "email": username + "@faoliva.com.br"}
+
+
+auth._ldap_autenticar = ad_falso
 CSV = str(Path(__file__).resolve().parent.parent / "deploy" / "acessos_planilha.csv")
 init()
 with engine.begin() as c:   # alguém que entrava pelo AD e não está na planilha
@@ -22,7 +30,7 @@ r = acessos.carregar(CSV, simular=True)
 with engine.connect() as c:
     assert c.execute(select(usuarios.c.username)).all() == [("fulano.antigo",)], "simulação não grava"
 r = acessos.carregar(CSV)
-assert len(r["novos"]) == 62 and r["bloqueados"] == ["fulano.antigo"], r
+assert len(r["novos"]) == 62 and r["fora"] == ["fulano.antigo"], r
 assert sorted(r["masters"]) == ["felipe.santos", "giander.mega", "helio.pereira", "jaqueline.alvarenga", "vinicius.honorio"]
 U = lambda un: dict(engine.connect().execute(select(usuarios).where(usuarios.c.username == un)).mappings().first())  # noqa: E731
 
@@ -34,7 +42,9 @@ assert acessos.nivel_painel(helio, "custo") == "admin" and acessos.nivel_painel(
 assert acessos.nivel_painel(felipe, "pps") == "admin" and acessos.nivel_painel(felipe, "ti") == "admin"
 assert acessos.nivel_banco(U("ludmila.oliveira"), "faoliva_controle_suprimentos") == "admin"
 assert acessos.nivel_banco(amanda, "banco-que-nao-existe") == "leitor" and acessos.nivel_banco(felipe, "banco-que-nao-existe") == "admin"
-assert U("lorena.jesus")["perfil"] == "leitor" and not U("fulano.antigo")["ativo"]
+assert U("lorena.jesus")["perfil"] == "leitor"
+assert U("fulano.antigo")["ativo"] and U("fulano.antigo")["perfil"] == "leitor"   # fora da planilha: leitura em tudo
+assert acessos.nivel_painel(U("fulano.antigo"), "pps") == "leitor"
 
 # ---------- login
 def erro(f, tipo=auth.ErroLogin):
@@ -45,32 +55,31 @@ def erro(f, tipo=auth.ErroLogin):
     raise AssertionError("devia recusar")
 
 
-assert "Primeiro acesso" in erro(lambda: auth.autenticar("amanda.cicaglioni", "qualquer"), auth.PrimeiroAcesso)
-assert "iguais" in erro(lambda: auth.autenticar("amanda.cicaglioni", "senha-boa-1", "senha-boa-2"))
-assert "8 caracteres" in erro(lambda: auth.autenticar("amanda.cicaglioni", "curta", "curta"))
-assert auth.autenticar("Amanda.Cicaglioni@faoliva.com.br", "senha-boa-1", "senha-boa-1")["username"] == "amanda.cicaglioni"
-assert U("amanda.cicaglioni")["senha_hash"].startswith("scrypt$") and "senha-boa-1" not in U("amanda.cicaglioni")["senha_hash"]
-assert auth.autenticar("amanda.cicaglioni", "senha-boa-1")["perfil"] == "leitor"
-assert "inválidos" in erro(lambda: auth.autenticar("amanda.cicaglioni", "outra-senha", "outra-senha"), auth.SenhaErrada)  # já tem senha
-assert "não tem acesso" in erro(lambda: auth.autenticar("ninguem.aqui", "x"))
-assert "não tem acesso" in erro(lambda: auth.autenticar("fulano.antigo", "x"))
+assert auth.autenticar("Amanda.Cicaglioni@faoliva.com.br", "rede-ok")["username"] == "amanda.cicaglioni"
+assert auth.autenticar("GRUPO\\amanda.cicaglioni", "rede-ok")["nome"] == "Amanda Cicaglioni (AD)"   # nome vem do AD
+assert U("amanda.cicaglioni")["email"] == "amanda.cicaglioni@faoliva.com.br" and U("amanda.cicaglioni")["ultimo_login"]
+assert "inválidos" in erro(lambda: auth.autenticar("amanda.cicaglioni", "errada"), auth.SenhaErrada)
+novo = auth.autenticar("ninguem.aqui", "rede-ok")                                   # está no AD, não na planilha
+assert novo["perfil"] == "leitor" and U("ninguem.aqui")["nome"] == "Ninguem Aqui (AD)"
+assert all(acessos.nivel_painel(novo, p) == "leitor" for p in ("custo", "pps", "suprimentos", "ti"))
+acessos.salvar("ninguem.aqui", {"ativo": False}, "felipe.santos")
+assert "bloqueado" in erro(lambda: auth.autenticar("ninguem.aqui", "rede-ok"))
+assert "inválidos" in erro(lambda: auth.autenticar("ninguem.aqui", "errada"), auth.SenhaErrada)   # AD vem antes
 for _ in range(4):
     erro(lambda: auth.autenticar("amanda.cicaglioni", "errada!!"), auth.SenhaErrada)
-assert "Muitas tentativas" in erro(lambda: auth.autenticar("amanda.cicaglioni", "senha-boa-1"))
+assert "Muitas tentativas" in erro(lambda: auth.autenticar("amanda.cicaglioni", "rede-ok"))
 auth._falhas.clear()
 
 # ---------- página Acessos
 L = acessos.listar()
 assert [m["id"] for m in L["modulos"]] == ["orcamento", "plan", "pps", "suprimentos", "gestaoitens", "maoobra", "diario", "ti"]
-assert next(u for u in L["usuarios"] if u["username"] == "amanda.cicaglioni")["tem_senha"]
+assert next(u for u in L["usuarios"] if u["username"] == "amanda.cicaglioni")["ultimo_login"]
 assert "Nível inválido" in erro(lambda: acessos.salvar("amanda.cicaglioni", {"niveis": {"ti": "editor"}}, "felipe.santos"), acessos.ErroAcesso)
 assert "próprio" in erro(lambda: acessos.salvar("felipe.santos", {"master": False}, "felipe.santos"), acessos.ErroAcesso)
 assert "inválido" in erro(lambda: acessos.salvar("a b", {}, "felipe.santos"), acessos.ErroAcesso)
 acessos.salvar("novo.usuario", {"nome": "Novo Usuário", "ativo": True}, "felipe.santos")
 acessos.salvar("novo.usuario", {"niveis": {"pps": "editor"}}, "felipe.santos")
 assert acessos.nivel_painel(U("novo.usuario"), "pps") == "editor" and acessos.nivel_painel(U("novo.usuario"), "plan") == "leitor"
-acessos.apagar_senha("amanda.cicaglioni")
-assert U("amanda.cicaglioni")["senha_hash"] is None
 
 # ---------- painéis de Suprimentos: Preenchimento entra como quem preenche; modo de teste desligado
 trecho = ("const MODO_TESTE = true;\nfunction restaurarSessao(){\n  let u = null; try { u = JSON.parse(sessionStorage.getItem('%s') || 'null'); } catch(e){}\n}"
@@ -92,17 +101,16 @@ if TestClient:
                      "teste.html", "teste", painel="suprimentos")
     kv.gravar("faoliva_controle_suprimentos", "kv", "base", [{"o": "s", "p": [], "v": {"itens": []}}], "teste", None)
 
-    def entrar(un, senha):
+    def entrar(un, senha="rede-ok"):
         cl = TestClient(app)
         r = cl.post("/api/login", json={"username": un, "senha": senha})
-        if r.status_code == 409:
-            r = cl.post("/api/login", json={"username": un, "senha": senha, "confirmar": senha})
         assert r.status_code == 200, r.text
         return cl
 
     with TestClient(app) as cl0:
-        assert cl0.post("/api/login", json={"username": "sara.silva", "senha": "abcdefgh1"}).status_code == 409
-    a = entrar("amanda.cicaglioni", "senha-nova-9")
+        assert cl0.post("/api/login", json={"username": "sara.silva", "senha": "errada"}).status_code == 401
+        assert cl0.post("/api/login", json={"username": "ninguem.aqui", "senha": "rede-ok"}).status_code == 401   # bloqueado
+    a = entrar("amanda.cicaglioni")
     assert "/api/boot.js?p=suprimentos" in a.get("/p/suprimentos").text
     b = a.get("/api/boot.js?p=suprimentos").text
     assert '"nivel": "editor"' in b and '"master": false' in b
@@ -115,12 +123,26 @@ if TestClient:
     assert a.get("/api/admin/acessos").status_code == 403 and a.get("/admin", follow_redirects=False).status_code in (302, 307)
     assert a.post("/api/pps/congelados/1/restaurar").status_code == 403
 
-    m = entrar("helio.pereira", "senha-do-helio")
+    m = entrar("helio.pereira")
     assert m.get("/api/admin/acessos").status_code == 200 and '"master": true' in m.get("/api/boot.js").text
     assert '"nivel": "leitor"' in m.get("/api/boot.js?p=ti").text   # Master, mas TI só leitura (planilha)
     assert m.put("/api/admin/acessos/sara.silva", json={"niveis": {"pps": "editor"}}).status_code == 200
-    assert m.delete("/api/admin/acessos/amanda.cicaglioni/senha").status_code == 200
     assert put(m, "faoliva_controle_suprimentos", [{"o": "s", "p": [], "v": {"itens": []}}]).status_code == 200
+
+    # Sem acesso (ex.: Financeiro): o painel some do portal, não abre nem pelo link e os dados não saem
+    v = entrar("visitante.financeiro")
+    assert '"nivel": "leitor"' in v.get("/api/boot.js?p=suprimentos").text
+    assert [p["key"] for a in v.get("/api/portal").json() for p in a["paineis"]] == ["suprimentos"]
+    assert m.put("/api/admin/acessos/visitante.financeiro", json={"niveis": {"suprimentos": "nenhum", "pps": "nenhum"}}).status_code == 200
+    assert all(not a["paineis"] for a in v.get("/api/portal").json())
+    assert v.get("/p/suprimentos").status_code == 404
+    kvq = {"banco": "faoliva_controle_suprimentos", "store": "kv", "chave": "base"}
+    assert v.get("/api/kv", params=kvq).status_code == 403 and a.get("/api/kv", params=kvq).status_code == 200
+    assert v.get("/api/kv/versoes", params={"bancos": "faoliva_controle_suprimentos"}).json() == {}
+    assert put(v, "faoliva_controle_suprimentos", [{"o": "s", "p": ["itens", 0], "v": 1}]).status_code == 403
+    assert "podeGravar" in v.get("/api/boot.js?p=suprimentos").text and '"nivel": "nenhum"' in v.get("/api/boot.js?p=suprimentos").text
+    assert v.get("/api/pps/congelados", params={"chave": "sap|geral"}).status_code == 403
+    assert v.get("/api/gestao-itens/atualizar").status_code == 200   # gestão de itens continua leitura
     print("rotas: ok")
 else:
     print("rotas: puladas (sem httpx)")

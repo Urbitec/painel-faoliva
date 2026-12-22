@@ -311,8 +311,9 @@ def ler(key: str):
     return _cache[ch], f'"{key}-{r.versao_id}"'
 
 
-def portal(ver_ocultos: bool = False) -> list:
-    """Painéis do portal. Ocultos só entram para administrador (ver_ocultos), marcados como oculto."""
+def portal(ver_ocultos: bool = False, esconder: set = frozenset()) -> list:
+    """Painéis do portal. Ocultos só entram para administrador (ver_ocultos), marcados como oculto.
+    esconder: painéis em que a pessoa está "Sem acesso" (Admin > Acessos)."""
     q = select(P).where(P.c.versao_id.isnot(None)).order_by(P.c.ordem, P.c.key)
     if not ver_ocultos:
         q = q.where(P.c.oculto.is_(False))
@@ -320,6 +321,8 @@ def portal(ver_ocultos: bool = False) -> list:
         rows = c.execute(q).mappings().all()
     por_area = {}
     for r in rows:
+        if r["key"] in esconder:
+            continue
         por_area.setdefault(r["area"], []).append({"key": r["key"], "nome": r["nome"], "ico": r["ico"],
                                                   "desc": r["descricao"] or "", "tags": json.loads(r["tags"] or "[]"),
                                                   "oculto": bool(r["oculto"])})

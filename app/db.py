@@ -19,7 +19,7 @@ usuarios = Table(
     Column("email", String(200)),
     Column("perfil", String(20), nullable=False, default="leitor"),   # admin = Master (abre o Admin do portal)
     Column("ativo", Boolean, nullable=False, default=True),
-    Column("senha_hash", String(200)),                     # vazio = ainda não criou a senha (primeiro acesso)
+    Column("senha_hash", String(200)),                     # sem uso: login voltou para o AD (coluna já criada no banco)
     Column("criado_em", DateTime, default=datetime.now),
     Column("ultimo_login", DateTime),
 )
