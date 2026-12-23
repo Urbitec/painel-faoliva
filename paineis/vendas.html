@@ -119,6 +119,16 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp
 const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const num = n => n.toLocaleString('pt-BR');
 const pct = (a, b) => !b ? '–' : a && a / b < .005 ? '<1%' : Math.round(a / b * 100) + '%';
+// partes de um todo: arredonda fechando 100% (maiores restos); quem tem unidade nunca fica com 0%
+function pcts(n, ks){
+  const tot = ks.reduce((t, k) => t + n[k], 0), ex = {}, r = {}, nz = ks.filter(k => n[k]);
+  if (!tot) return () => '–';
+  ks.forEach(k => { ex[k] = n[k] / tot * 100; r[k] = n[k] ? Math.max(1, Math.floor(ex[k])) : 0; });
+  let s = ks.reduce((t, k) => t + r[k], 0);
+  for (; s < 100; s++) { const k = nz.reduce((a, b) => ex[b] - r[b] > ex[a] - r[a] ? b : a); r[k]++; }
+  for (; s > 100; s--) { const k = nz.reduce((a, b) => r[b] > r[a] ? b : a); r[k]--; }
+  return k => r[k] + '%';
+}
 const mesTxt = k => MES[+k.slice(5, 7) - 1] + '/' + k.slice(0, 4);
 const natural = (a, b) => String(a).localeCompare(String(b), 'pt-BR', { numeric:true, sensitivity:'base' });
 const sem = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -162,7 +172,7 @@ const ALVO = EMPS.map(([nome]) => ({ nome, k:sem(nome) })).sort((a, b) => b.k.le
 const palavra = (x, k) => { const i = x.indexOf(k); return i >= 0 && !/[a-z0-9]/.test(x.charAt(i - 1)) && !/[a-z0-9]/.test(x.charAt(i + k.length)); };
 const doPainel = e => { const x = sem(e), a = ALVO.find(a => palavra(x, a.k)); return a ? a.nome : null; };
 
-let U = [], ATU = '', SEL = '', PI = '', PF = '';
+let U = [], SEL = '', PI = '', PF = '';
 
 /* ---------- dados: base que o n8n manda ao servidor (banco faoliva-comercial) ---------- */
 const abrir = () => new Promise((ok, erro) => { const r = indexedDB.open('faoliva-comercial', 1);
@@ -178,7 +188,6 @@ async function carregar(){
       med:col(r, 'Medida Apt'), m2:m2(col(r, 'Medida Apt')), stx:col(r, 'Status'), st:status(col(r, 'Status')), sitx:col(r, 'Situacao', 'Situação'), sit:situacao(col(r, 'Situacao', 'Situação')),
       lanc:dia(col(r, 'Data Lancamento', 'Data Lançamento')), base:dia(col(r, 'Data Base')) })).filter(u => u.emp);
     if (!U.length) return avisar('A planilha chegou, mas nenhum empreendimento dela está na lista do painel. Chame a TI.');
-    ATU = b.atualizado_em || '';
     if (SEL && !U.some(u => u.emp === SEL)) SEL = '';
     $('estado').classList.add('hidden'); $('lay').classList.remove('hidden');
     desenhar();
@@ -216,20 +225,21 @@ function desenhar(){
   const L = SEL ? U.filter(u => u.emp === SEL) : U, c = contar(L), ct = contratos(L);
   const lanc = L.reduce((m, u) => u.lanc && (!m || u.lanc < m) ? u.lanc : m, '');
   $('titulo').textContent = SEL || 'Vendas';
-  $('base').textContent = [SEL && lanc ? 'Lançamento: ' + mesTxt(lanc) : '', ATU ? 'Planilha do Comercial atualizada em ' + new Date(ATU).toLocaleString('pt-BR', { dateStyle:'short', timeStyle:'short' }) : ''].filter(Boolean).join(' · ');
+  $('base').textContent = SEL && lanc ? 'Lançamento: ' + mesTxt(lanc) : '';
   $('limpar').classList.toggle('hidden', !PI && !PF);
 
   const kpi = (k, rotulo, v, d) => `<div class="card kpi"><div class="l">${k ? `<i class="q" style="background:var(--${k})"></i>` : ''}${rotulo}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
   const grupos = SEL ? agrupar(L, u => nomeBloco(u.bloco)).sort((a, b) => natural(a.nome, b.nome)) : agrupar(L, u => u.emp).sort((a, b) => b.c.tot - a.c.tot || natural(a.nome, b.nome));
   const logo = $('logo'), img = CAPA[SEL] || '';
   logo.hidden = !img; if (img && !logo.src.endsWith(img)) { logo.src = img; logo.alt = 'Logo ' + (SEL || 'F A Oliva'); }
-  $('tela').innerHTML = `<div class="g abre"><section class="card"><h2>Situação dos contratos</h2><p class="sub">Unidades com contrato, pela situação na planilha.</p>${sits(L)}</section>
+  const pc = pcts(c, ST.map(([k]) => k));
+  $('tela').innerHTML = `<div class="g abre"><section class="card"><h2>Situação dos contratos</h2>${sits(L)}</section>
     <div class="g kpis">
       ${kpi('', 'Unidades', num(c.tot), SEL ? `${grupos.length} ${grupos.length > 1 ? 'blocos' : 'bloco'}` : `${emps.length} empreendimentos`)}
-      ${kpi('disp', 'À venda', num(c.disp), pct(c.disp, c.tot) + ' das unidades')}
-      ${kpi('prop', 'Propostas', num(c.prop), pct(c.prop, c.tot) + ' das unidades')}
-      ${kpi('bloq', 'Bloqueadas', num(c.bloq), pct(c.bloq, c.tot) + ' das unidades')}
-      ${kpi('vend', 'Vendidas', num(c.vend), pct(c.vend, c.tot) + ' das unidades')}
+      ${kpi('disp', 'À venda', num(c.disp), pc('disp') + ' das unidades')}
+      ${kpi('prop', 'Propostas', num(c.prop), pc('prop') + ' das unidades')}
+      ${kpi('bloq', 'Bloqueadas', num(c.bloq), pc('bloq') + ' das unidades')}
+      ${kpi('vend', 'Vendidas', num(c.vend), pc('vend') + ' das unidades')}
       ${kpi('', 'Contratos assinados', num(ct.length), periodoTxt())}
     </div></div>
     <div class="g">
@@ -255,7 +265,8 @@ function barras(grupos, clicavel){
   // coluna do nome do tamanho do maior nome (aprox. 7,5px por letra), para a barra começar logo depois do texto
   const nm = Math.min(240, Math.max(56, Math.max(...grupos.map(g => String(g.nome).length)) * 7.5 + 8));
   return `<div class="bars" style="--nm:${nm}px">${grupos.map(g => { const c = g.c, tag = clicavel ? 'button' : 'div';
-    const d = dica(g.nome, `${num(c.tot)} unidades`, ...ST.filter(([k]) => c[k]).map(([k, nome]) => `${nome}: ${num(c[k])} (${pct(c[k], c.tot)})`));
+    const p = pcts(c, ST.map(([k]) => k));
+    const d = dica(g.nome, `${num(c.tot)} unidades`, ...ST.filter(([k]) => c[k]).map(([k, nome]) => `${nome}: ${num(c[k])} (${p(k)})`));
     return `<${tag} class="bar"${clicavel ? ` data-emp="${esc(g.nome)}"` : ' tabindex="0"'} ${d}><span class="nm">${esc(g.nome)}</span>
       <span class="tr" style="width:${c.tot / max * 100}%">${ST.filter(([k]) => c[k]).map(([k]) => `<i style="flex:${c[k]} 1 0;background:var(--${k})"></i>`).join('')}</span>
       <span class="t">${num(c.tot)}</span></${tag}>`; }).join('')}</div>`;
@@ -276,9 +287,9 @@ function sits(l){
   const n = {}; SIT.forEach(([k]) => n[k] = 0); let tot = 0;
   l.forEach(u => { if (u.sit) { n[u.sit]++; tot++; } });
   if (!tot) return '<p class="vazio">Nenhuma unidade com situação de contrato.</p>';
-  const vis = SIT.filter(([k]) => n[k]);
-  return `<div class="comp" role="img" aria-label="${esc(vis.map(([k, nome]) => `${nome}: ${n[k]}`).join(', '))}">${vis.map(([k, nome]) => `<i style="flex:${n[k]} 1 0;background:var(--${k})" ${dica(nome, `${num(n[k])} contratos (${pct(n[k], tot)})`)}></i>`).join('')}</div>
-    <div class="sits">${vis.map(([k, nome]) => `<div><i class="q" style="background:var(--${k})"></i><span>${nome}</span><b>${num(n[k])}</b><small>${pct(n[k], tot)}</small></div>`).join('')}
+  const vis = SIT.filter(([k]) => n[k]), p = pcts(n, SIT.map(([k]) => k));
+  return `<div class="comp" role="img" aria-label="${esc(vis.map(([k, nome]) => `${nome}: ${n[k]}`).join(', '))}">${vis.map(([k, nome]) => `<i style="flex:${n[k]} 1 0;background:var(--${k})" ${dica(nome, `${num(n[k])} contratos (${p(k)})`)}></i>`).join('')}</div>
+    <div class="sits">${vis.map(([k, nome]) => `<div><i class="q" style="background:var(--${k})"></i><span>${nome}</span><b>${num(n[k])}</b><small>${p(k)}</small></div>`).join('')}
     <div style="border-top:1px solid var(--line);padding-top:8px"><span></span><span><b style="text-align:left">Total</b></span><b>${num(tot)}</b><small>100%</small></div></div>`;
 }
 /* meses contínuos (mês sem contrato = 0), do primeiro ao último do período */
