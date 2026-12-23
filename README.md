@@ -218,6 +218,12 @@ as linhas para `POST /api/comercial/receber` com o cabeçalho `X-Painel-Token: <
 A base fica no banco `faoliva-comercial`, que só abre para quem tem Comercial (e Diretoria). Se vierem menos de 90%
 das linhas que a base já tem, nada muda (`?forcar=1` aceita).
 
+Painel `paineis/vendas.html` (colunas Empreendimento, Bloco, Unidade, Medida Apt, Status, Data Lancamento, Data Base, Situacao):
+
+```bash
+venv/bin/python -m app.publicar comercial paineis/vendas.html --painel vendas
+```
+
 ### Custos e Indicadores de TI
 
 O n8n puxa as notas do MEGA para uma planilha Google. De hora em hora (`deploy/painel-ti.timer`) o servidor

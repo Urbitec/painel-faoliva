@@ -59,7 +59,7 @@ MODULOS = [
     {"id": "ti", "nome": "TI", "area": "TI", "editor": None, "paineis": ["ti", "ti_indicadores"], "bancos": ["faoliva-ti"]},
     # áreas fechadas: o card some do portal de quem está Sem acesso (o padrão)
     {"id": "comercial", "nome": "Comercial", "area": "Comercial", "editor": None, "area_id": "comercial", "padrao": "nenhum",
-     "paineis": [], "bancos": ["faoliva-comercial"]},   # base que o n8n manda (app/comercial.py)
+     "paineis": ["vendas"], "bancos": ["faoliva-comercial"]},   # base que o n8n manda (app/comercial.py)
     {"id": "financeiro", "nome": "Financeiro", "area": "Financeiro", "editor": None, "area_id": "financeiro", "padrao": "nenhum",
      "paineis": [], "bancos": []},
 ]

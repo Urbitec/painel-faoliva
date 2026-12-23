@@ -194,8 +194,9 @@ if TestClient:
     assert {"comercial", "financeiro", "seguranca"} <= {x["id"] for x in dr.get("/api/portal").json()}
     assert '"perfilNome": "Diretoria"' in dr.get("/api/boot.js").text and dr.get("/api/admin/acessos").status_code == 403
     assert put(dr, "faoliva_controle_suprimentos", [{"o": "s", "p": ["itens", 0], "v": 1}]).status_code == 403
-    assert "app/acessos.py" in erro(lambda: modulos.publicar("comercial", b"<html><body>x</body></html>", "v.html", "teste", painel="vendas"),
+    assert "app/acessos.py" in erro(lambda: modulos.publicar("comercial", b"<html><body>x</body></html>", "v.html", "teste", painel="contratos"),
                                     modulos.ErroPublicar)
+    modulos.publicar("comercial", b"<html><body>x</body></html>", "v.html", "teste", painel="vendas")   # cadastrado: publica
     gid = m.post("/api/admin/grupos", json={"nome": "Rota"}).json()["id"]
     assert m.put(f"/api/admin/grupos/{gid}", json={"niveis": {"suprimentos": "editor"}}).status_code == 200
     assert m.put(f"/api/admin/grupos/{gid}", json={"niveis": {"x": "editor"}}).status_code == 400

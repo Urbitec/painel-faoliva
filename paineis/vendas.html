@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vendas | F A Oliva</title>
+<meta name="description" content="Unidades à venda, propostas, bloqueadas e vendidas por empreendimento, situação dos contratos e contratos assinados por mês.">
+<link rel="stylesheet" href="/static/base.css">
+<style>
+:root{--vend:#3B7DD8;--disp:#A3A9B1;--prop:#E8A33D;--bloq:#8E6BBF;--out:#5F6670;--ativo:#3F7CC0;--quit:#5BB98C;--sem:#A3A9B1;--inad:#C8433A}
+.topo{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.in{max-width:1440px;margin:0 auto;padding:0 24px}
+.tit{display:flex;justify-content:space-between;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:12px 0;min-height:64px}
+.tit h1{font-size:20px;font-weight:800}
+.tit span{font-size:12.5px;color:var(--muted)}
+.per{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;font-size:12.5px;font-weight:700;color:var(--muted)}
+.per label{display:flex;align-items:center;gap:6px}
+.per input{font-size:13px;font-weight:600;color:var(--ink);padding:5px 8px;min-height:34px}
+main{padding-bottom:40px}
+.lay{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px;align-items:start;padding-top:16px}
+#emps{position:sticky;top:80px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);padding:8px;max-height:calc(100vh - 96px);overflow:auto;display:flex;flex-direction:column;gap:2px}
+#emps button{background:none;border:0;border-radius:8px;text-align:left;padding:8px 10px;font-size:13px;color:var(--ink-2);display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-height:36px}
+#emps button:hover{background:var(--soft)}
+#emps button[aria-current="true"]{background:var(--red-t);color:var(--red-d);font-weight:800}
+#emps button small{font-variant-numeric:tabular-nums;font-weight:600}
+#emps .todos{font-weight:800;color:var(--ink);margin-bottom:4px;border-bottom:1px solid var(--line);border-radius:8px 8px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);padding:18px 20px;min-width:0}
+.card h2{font-size:15px;font-weight:800}
+.card .sub{font-size:12.5px;color:var(--muted);margin:2px 0 14px}
+.g{display:grid;gap:16px;align-items:start}#tela>*+*{margin-top:16px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
+.kpi{padding:15px 18px}
+.kpi .l{font-size:12.5px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:7px}
+.kpi .v{font-size:27px;font-weight:800;letter-spacing:-.01em;margin-top:3px;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi .d{font-size:12.5px;color:var(--muted);margin-top:3px}
+.q{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+.duas{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.leg{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin-bottom:12px}
+.leg span{display:flex;align-items:center;gap:6px}
+/* barras empilhadas (por empreendimento / por bloco) */
+.bars{display:grid;gap:2px}
+.bar{display:grid;grid-template-columns:minmax(110px,230px) minmax(0,1fr) 64px;align-items:center;gap:12px;background:none;border:0;padding:6px;border-radius:8px;text-align:left;font-size:12.5px;color:var(--ink-2);width:100%;min-height:32px}
+button.bar:hover{background:var(--soft)}
+.bar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .tr{height:14px;display:flex;gap:2px}
+.bar .tr i{display:block;height:100%;min-width:2px}
+.bar .tr i:first-child{border-radius:4px 0 0 4px}.bar .tr i:last-child{border-radius:0 4px 4px 0}.bar .tr i:only-child{border-radius:4px}
+.bar .t{text-align:right;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.bar .t small{font-weight:600}
+/* composição (situação dos contratos) */
+.comp{display:flex;gap:2px;height:22px;margin:6px 0 16px}
+.comp i{display:block;height:100%;min-width:2px}
+.comp i:first-child{border-radius:4px 0 0 4px}.comp i:last-child{border-radius:0 4px 4px 0}.comp i:only-child{border-radius:4px}
+.sits{display:grid;gap:8px}
+.sits div{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;font-size:13px}
+.sits b{font-variant-numeric:tabular-nums;text-align:right}
+.sits small{min-width:48px;text-align:right;font-variant-numeric:tabular-nums}
+/* linha: contratos assinados por mês */
+.graf{position:relative;height:250px;margin:30px 8px 0 44px}
+.gl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.gl.z{border-top-color:var(--line-2)}
+.gl span{position:absolute;right:100%;top:-9px;margin-right:8px;font-size:11.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.lin{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.lin polyline{fill:none;stroke:var(--vend);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.lin polygon{fill:var(--vend);opacity:.12}
+.ex{position:relative;height:22px;margin:6px 8px 0 44px}
+.ex span{position:absolute;transform:translateX(-50%);font-size:11.5px;color:var(--muted);white-space:nowrap;top:0}
+.hov{position:absolute;inset:0;z-index:3;cursor:crosshair}
+.hov:focus-visible{outline-offset:4px}
+.cur{position:absolute;top:0;bottom:0;border-left:1px solid var(--ink-2);pointer-events:none;z-index:2}
+.pt{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--vend);box-shadow:0 0 0 2px #fff;transform:translate(-50%,50%);pointer-events:none;z-index:2}
+.pico{position:absolute;transform:translate(-50%,-6px);font-size:11.5px;font-weight:700;color:var(--ink);white-space:nowrap;pointer-events:none;background:rgba(255,255,255,.85);padding:0 4px;border-radius:4px}
+.pico.esq{transform:translate(calc(-100% - 6px),50%)}
+.rol{overflow-x:auto;margin:0 -20px;padding:0 20px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--muted);font-weight:700}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:hover td{background:var(--soft)}
+tfoot td{font-weight:800;border-bottom:0;border-top:2px solid var(--line-2)}
+details{margin-top:14px}summary{font-size:12.5px;font-weight:700;color:var(--ink-2);cursor:pointer;min-height:24px}
+.vazio{color:var(--muted);font-size:13px;padding:14px 0}
+#dica{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:8px 11px;font-size:12px;line-height:1.55;box-shadow:var(--sh-h);max-width:320px}
+#dica div:first-child{font-weight:700}
+#estado{padding:80px 24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:14px;align-items:center}
+@media (max-width:1100px){.duas{grid-template-columns:1fr}}
+@media (max-width:900px){.in{padding:0 14px}.topo{position:static}.lay{grid-template-columns:1fr}
+  #emps{position:static;flex-direction:row;overflow-x:auto;max-height:none}#emps button{white-space:nowrap}#emps .todos{border-bottom:0;margin:0}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.kpi{padding:12px}.kpi .v{font-size:21px}
+  .bar{grid-template-columns:minmax(90px,140px) minmax(0,1fr) 56px;gap:8px}.graf{height:200px}}
+</style>
+</head>
+<body>
+<header class="topo"><div class="in"><div class="tit">
+  <div><h1 id="titulo">Vendas</h1><span id="base"></span></div>
+  <div class="per" role="group" aria-label="Período dos contratos assinados">
+    <span>Contratos assinados</span>
+    <label>de <input type="month" id="pi" class="campo"></label>
+    <label>até <input type="month" id="pf" class="campo"></label>
+    <button class="btn ghost sm hidden" id="limpar">Limpar período</button>
+  </div>
+</div></div></header>
+<main class="in">
+  <div id="estado" role="status"><div class="spin"></div>Carregando os dados…</div>
+  <div class="lay hidden" id="lay">
+    <nav id="emps" aria-label="Empreendimentos"></nav>
+    <div id="tela"></div>
+  </div>
+</main>
+<div id="dica" class="hidden" role="tooltip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const num = n => n.toLocaleString('pt-BR');
+const pct = (a, b) => !b ? '–' : a && a / b < .005 ? '<1%' : Math.round(a / b * 100) + '%';
+const mesTxt = k => MES[+k.slice(5, 7) - 1] + '/' + k.slice(0, 4);
+const natural = (a, b) => String(a).localeCompare(String(b), 'pt-BR', { numeric:true, sensitivity:'base' });
+const sem = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/* situação da unidade (coluna Status) e do contrato (coluna Situacao); o que não se reconhece vai para "Outros" */
+const ST = [['vend', 'Vendidas'], ['disp', 'À venda'], ['prop', 'Propostas'], ['bloq', 'Bloqueadas'], ['out', 'Outros']];
+const SIT = [['ativo', 'Ativo'], ['quit', 'Quitado'], ['sem', 'Sem contrato'], ['inad', 'Inadimplente'], ['out', 'Outros']];
+function status(v){ const x = sem(v);
+  return x.startsWith('vend') ? 'vend' : x.startsWith('propos') ? 'prop' : x.startsWith('bloq') ? 'bloq'
+    : /dispon|venda|livre|estoque/.test(x) ? 'disp' : 'out'; }
+function situacao(v){ const x = sem(v);
+  return !x ? '' : x.startsWith('ativ') ? 'ativo' : x.startsWith('quit') ? 'quit' : x.startsWith('inad') ? 'inad' : x.startsWith('sem') ? 'sem' : 'out'; }
+/* data da planilha: o n8n manda meia-noite de Brasília em UTC (2014-02-01T02:00:00.000Z); também aceita 01/02/2014 e número do Excel */
+function dia(v){
+  if (v == null || v === '') return null;
+  const s = String(v).trim(); let m;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) { const t = Date.parse(s); return isNaN(t) ? null : new Date(t + 12 * 36e5).toISOString().slice(0, 10); }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  if (/^\d{5}(\.\d+)?$/.test(s)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+s) * 864e5).toISOString().slice(0, 10);
+  return null;
+}
+const col = (r, ...ns) => { for (const n of ns) if (r[n] != null && r[n] !== '') return r[n]; return ''; };
+
+let U = [], ATU = '', SEL = '', PI = '', PF = '';
+
+/* ---------- dados: base que o n8n manda ao servidor (banco faoliva-comercial) ---------- */
+const abrir = () => new Promise((ok, erro) => { const r = indexedDB.open('faoliva-comercial', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('base'); r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error); });
+const ler = chave => abrir().then(db => new Promise((ok, erro) => { const r = db.transaction('base', 'readonly').objectStore('base').get(chave);
+  r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error); }));
+
+async function carregar(){
+  try {
+    const b = await ler('linhas');
+    if (!b || !b.linhas || !b.linhas.length) return avisar('Ainda não há dados. O fluxo do n8n precisa enviar a planilha do Comercial.');
+    U = b.linhas.map(r => ({ emp:String(col(r, 'Empreendimento')).trim() || '(sem empreendimento)', bloco:col(r, 'Bloco'), un:col(r, 'Unidade'),
+      med:col(r, 'Medida Apt'), stx:col(r, 'Status'), st:status(col(r, 'Status')), sitx:col(r, 'Situacao', 'Situação'), sit:situacao(col(r, 'Situacao', 'Situação')),
+      lanc:dia(col(r, 'Data Lancamento', 'Data Lançamento')), base:dia(col(r, 'Data Base')) }));
+    ATU = b.atualizado_em || '';
+    if (SEL && !U.some(u => u.emp === SEL)) SEL = '';
+    $('estado').classList.add('hidden'); $('lay').classList.remove('hidden');
+    desenhar();
+  } catch (e) { console.error(e); avisar('Não foi possível carregar os dados. Se continuar, chame a TI.', true); }
+}
+function avisar(txt, tentar){
+  $('lay').classList.add('hidden'); $('estado').classList.remove('hidden');
+  $('estado').innerHTML = `<span>${esc(txt)}</span>${tentar ? '<button class="btn ghost" id="de_novo">Tentar de novo</button>' : ''}`;
+  if (tentar) $('de_novo').onclick = carregar;
+}
+window.peAtualizar = carregar;   // base nova no servidor
+
+/* ---------- contas ---------- */
+function contar(l){ const c = { tot:l.length }; ST.forEach(([k]) => c[k] = 0); l.forEach(u => c[u.st]++); return c; }
+function agrupar(l, f){ const g = new Map(); l.forEach(u => { const k = f(u); g.has(k) ? g.get(k).push(u) : g.set(k, [u]); });
+  return [...g].map(([nome, us]) => ({ nome, us, c:contar(us) })); }
+const noPeriodo = k => (!PI || k >= PI) && (!PF || k <= PF);
+const contratos = l => l.filter(u => u.base && noPeriodo(u.base.slice(0, 7)));
+const nomeBloco = b => /^\d+$/.test(String(b).trim()) ? 'Bloco ' + String(b).trim() : String(b).trim() || '(sem bloco)';
+const periodoTxt = () => PI && PF ? `de ${mesTxt(PI)} a ${mesTxt(PF)}` : PI ? `desde ${mesTxt(PI)}` : PF ? `até ${mesTxt(PF)}` : 'todo o período';
+const dica = (...l) => `data-dica="${esc(l.join('\n'))}" aria-label="${esc(l.join(', '))}"`;
+/* passo "redondo" das linhas de grade (inteiro: são contagens), ~4 linhas até o maior valor */
+function escala(max){
+  const p = 10 ** Math.floor(Math.log10(max / 4)), passo = Math.max(1, [1, 2, 5, 10].map(x => x * p).find(x => x * 4 >= max)), n = Math.ceil(max / passo);
+  return { passo, n, topo:n * passo };
+}
+
+/* ---------- tela ---------- */
+function desenhar(){
+  $('dica').classList.add('hidden');
+  const emps = agrupar(U, u => u.emp).sort((a, b) => natural(a.nome, b.nome));
+  $('emps').innerHTML = `<button class="todos" data-emp="" aria-current="${!SEL}">F A Oliva <small>${num(U.length)}</small></button>`
+    + emps.map(e => `<button data-emp="${esc(e.nome)}" aria-current="${e.nome === SEL}">${esc(e.nome)} <small>${num(e.c.tot)}</small></button>`).join('');
+  const L = SEL ? U.filter(u => u.emp === SEL) : U, c = contar(L), ct = contratos(L);
+  const lanc = L.reduce((m, u) => u.lanc && (!m || u.lanc < m) ? u.lanc : m, '');
+  $('titulo').textContent = SEL ? SEL : 'Vendas · F A Oliva';
+  $('base').textContent = [SEL && lanc ? 'Lançamento: ' + mesTxt(lanc) : '', ATU ? 'Planilha do Comercial atualizada em ' + new Date(ATU).toLocaleString('pt-BR', { dateStyle:'short', timeStyle:'short' }) : ''].filter(Boolean).join(' · ');
+  $('limpar').classList.toggle('hidden', !PI && !PF);
+
+  const kpi = (k, rotulo, v, d) => `<div class="card kpi"><div class="l">${k ? `<i class="q" style="background:var(--${k})"></i>` : ''}${rotulo}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+  const grupos = SEL ? agrupar(L, u => nomeBloco(u.bloco)).sort((a, b) => natural(a.nome, b.nome)) : agrupar(L, u => u.emp).sort((a, b) => b.c.tot - a.c.tot || natural(a.nome, b.nome));
+  $('tela').innerHTML = `<div class="g kpis">
+      ${kpi('', 'Unidades', num(c.tot), SEL ? `${grupos.length} ${grupos.length > 1 ? 'blocos' : 'bloco'}` : `${emps.length} empreendimentos`)}
+      ${kpi('disp', 'À venda', num(c.disp), pct(c.disp, c.tot) + ' das unidades')}
+      ${kpi('prop', 'Propostas', num(c.prop), pct(c.prop, c.tot) + ' das unidades')}
+      ${kpi('bloq', 'Bloqueadas', num(c.bloq), pct(c.bloq, c.tot) + ' das unidades')}
+      ${kpi('vend', 'Vendidas', num(c.vend), pct(c.vend, c.tot) + ' das unidades')}
+      ${kpi('', 'Contratos assinados', num(ct.length), periodoTxt())}
+    </div>
+    <div class="g duas">
+      <section class="card"><h2>${SEL ? 'Unidades por bloco' : 'Unidades por empreendimento'}</h2>
+        <p class="sub">${SEL ? 'Situação das unidades de cada bloco.' : 'Situação das unidades de cada empreendimento. Clique num empreendimento para abrir.'}</p>
+        ${legenda(ST, k => c[k])}${barras(grupos, !SEL)}
+        ${c.out ? `<p class="sub" style="margin:10px 0 0">Outros: status que o painel não reconhece (${esc([...new Set(L.filter(u => u.st === 'out').map(u => u.stx || '(vazio)'))].slice(0, 6).join(', '))}).</p>` : ''}
+      </section>
+      <section class="card"><h2>Situação dos contratos</h2><p class="sub">Unidades com contrato, pela situação na planilha.</p>${sits(L)}</section>
+    </div>
+    <section class="card"><h2>Contratos assinados por mês</h2>
+      <p class="sub">${num(ct.length)} contratos · ${periodoTxt()} · pela Data Base da planilha. Passe o mouse na linha para ver cada mês.</p>
+      ${grafLinha(serie(ct))}
+      <details><summary>Ver por ano</summary>${porAno(ct)}</details>
+    </section>
+    <section class="card"><details style="margin:0"><summary>${SEL ? 'Ver as unidades' : 'Ver em tabela'}</summary>${SEL ? tabUnidades(L) : tabEmps(emps)}</details></section>`;
+}
+function legenda(lista, n){ return `<div class="leg">${lista.filter(([k]) => n(k)).map(([k, nome]) => `<span><i class="q" style="background:var(--${k})"></i>${nome}</span>`).join('')}</div>`; }
+/* uma barra por grupo, do tamanho do total; partes na ordem de ST */
+function barras(grupos, clicavel){
+  if (!grupos.length) return '<p class="vazio">Sem unidades.</p>';
+  const max = Math.max(...grupos.map(g => g.c.tot));
+  return `<div class="bars">${grupos.map(g => { const c = g.c, tag = clicavel ? 'button' : 'div';
+    const d = dica(g.nome, `${num(c.tot)} unidades`, ...ST.filter(([k]) => c[k]).map(([k, nome]) => `${nome}: ${num(c[k])} (${pct(c[k], c.tot)})`));
+    return `<${tag} class="bar"${clicavel ? ` data-emp="${esc(g.nome)}"` : ' tabindex="0"'} ${d}><span class="nm">${esc(g.nome)}</span>
+      <span class="tr" style="width:${c.tot / max * 100}%">${ST.filter(([k]) => c[k]).map(([k]) => `<i style="flex:${c[k]} 1 0;background:var(--${k})"></i>`).join('')}</span>
+      <span class="t">${num(c.tot)}</span></${tag}>`; }).join('')}</div>`;
+}
+function sits(l){
+  const n = {}; SIT.forEach(([k]) => n[k] = 0); let tot = 0;
+  l.forEach(u => { if (u.sit) { n[u.sit]++; tot++; } });
+  if (!tot) return '<p class="vazio">Nenhuma unidade com situação de contrato.</p>';
+  const vis = SIT.filter(([k]) => n[k]);
+  return `<div class="comp" role="img" aria-label="${esc(vis.map(([k, nome]) => `${nome}: ${n[k]}`).join(', '))}">${vis.map(([k, nome]) => `<i style="flex:${n[k]} 1 0;background:var(--${k})" ${dica(nome, `${num(n[k])} contratos (${pct(n[k], tot)})`)}></i>`).join('')}</div>
+    <div class="sits">${vis.map(([k, nome]) => `<div><i class="q" style="background:var(--${k})"></i><span>${nome}</span><b>${num(n[k])}</b><small>${pct(n[k], tot)}</small></div>`).join('')}
+    <div style="border-top:1px solid var(--line);padding-top:8px"><span></span><span><b style="text-align:left">Total</b></span><b>${num(tot)}</b><small>100%</small></div></div>`;
+}
+/* meses contínuos (mês sem contrato = 0), do primeiro ao último do período */
+function serie(l){
+  const g = {}; l.forEach(u => { const k = u.base.slice(0, 7); g[k] = (g[k] || 0) + 1; });
+  const ks = Object.keys(g).sort(); if (!ks.length) return [];
+  const ini = PI && PI < ks[0] ? PI : ks[0], fim = PF && PF > ks[ks.length - 1] ? PF : ks[ks.length - 1], s = [];
+  for (let a = +ini.slice(0, 4), m = +ini.slice(5); a * 12 + m <= +fim.slice(0, 4) * 12 + +fim.slice(5); m === 12 ? (a++, m = 1) : m++) {
+    const k = `${a}-${String(m).padStart(2, '0')}`; s.push({ k, n:g[k] || 0 }); }
+  return s;
+}
+let SERIE = [];   // série do gráfico na tela (o cursor lê daqui)
+function grafLinha(s){
+  SERIE = s;
+  const n = s.length, max = n ? Math.max(...s.map(x => x.n)) : 0;
+  if (!max) return '<p class="vazio">Nenhum contrato assinado no período.</p>';
+  const { passo, n:N, topo } = escala(max), x = i => n === 1 ? 50 : i / (n - 1) * 100, y = v => v / topo * 100, W = Math.max(n - 1, 1);
+  const pts = s.map((p, i) => `${n === 1 ? .5 : i},${100 - y(p.n)}`).join(' ');
+  const ip = s.findIndex(p => p.n === max);
+  // eixo: anos (janeiro) quando a série é longa; meses de 3 em 3 quando é curta
+  const anos = s.map((p, i) => [p, i]).filter(([p, i]) => p.k.endsWith('-01') || (i === 0 && n > 24 && +p.k.slice(5) <= 6)), pa = Math.ceil(anos.length / 12);
+  const ex = n > 24 ? anos.filter((_, j) => j % pa === 0).map(([p, i]) => `<span style="left:${x(i)}%">${p.k.slice(0, 4)}</span>`)
+    : s.map((p, i) => [p, i]).filter(([, i]) => i % Math.ceil(n / 8) === 0).map(([p, i]) => `<span style="left:${x(i)}%">${mesTxt(p.k)}</span>`);
+  return `<div class="graf">${Array.from({ length:N + 1 }, (_, i) => `<div class="gl${i ? '' : ' z'}" style="bottom:${i / N * 100}%"><span>${num(i * passo)}</span></div>`).join('')}
+    <svg class="lin" viewBox="0 0 ${W} 100" preserveAspectRatio="none" aria-hidden="true">${n > 1 ? `<polygon points="0,100 ${pts} ${W},100"/><polyline points="${pts}"/>` : ''}</svg>
+    ${n === 1 ? `<i class="pt" style="left:50%;bottom:${y(max)}%"></i>` : ''}
+    <b class="pico${x(ip) > 80 ? ' esq' : ''}" style="left:${x(ip)}%;bottom:${y(max)}%">Pico: ${num(max)} em ${mesTxt(s[ip].k)}</b>
+    <i class="cur hidden"></i><i class="pt cur-pt hidden"></i>
+    <div class="hov" tabindex="0" role="img" aria-label="Contratos assinados por mês, de ${mesTxt(s[0].k)} a ${mesTxt(s[n - 1].k)}. Use as setas para ver cada mês."></div></div>
+    <div class="ex">${ex.join('')}</div>`;
+}
+function cursor(g, i){
+  const n = SERIE.length, cur = g.querySelector('.cur'), pt = g.querySelector('.cur-pt');
+  if (i == null || !n) { cur.classList.add('hidden'); pt.classList.add('hidden'); mostrarDica(null); return; }
+  i = Math.max(0, Math.min(n - 1, i)); g.dataset.i = i;
+  const p = SERIE[i], x = n === 1 ? 50 : i / (n - 1) * 100, topo = escala(Math.max(...SERIE.map(s => s.n))).topo;
+  cur.style.left = x + '%'; pt.style.left = x + '%'; pt.style.bottom = p.n / topo * 100 + '%';
+  cur.classList.remove('hidden'); pt.classList.remove('hidden');
+  const r = g.getBoundingClientRect();
+  return { linhas:[mesTxt(p.k), `${num(p.n)} ${p.n === 1 ? 'contrato' : 'contratos'}`], x:r.left + r.width * x / 100, y:r.top + r.height * (1 - p.n / topo) };
+}
+function porAno(l){
+  const g = {}; l.forEach(u => { const a = u.base.slice(0, 4); g[a] = (g[a] || 0) + 1; });
+  const as = Object.keys(g).sort().reverse();
+  return as.length ? `<div class="rol"><table><thead><tr><th>Ano</th><th class="r">Contratos</th></tr></thead><tbody>${as.map(a => `<tr><td>${a}</td><td class="r">${num(g[a])}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td class="r">${num(l.length)}</td></tr></tfoot></table></div>` : '<p class="vazio">Nenhum contrato.</p>';
+}
+function tabEmps(emps){
+  const cols = ST.filter(([k]) => k !== 'out' || emps.some(e => e.c.out)), t = contar(U), tc = contratos(U).length;
+  return `<div class="rol"><table><thead><tr><th>Empreendimento</th><th class="r">Unidades</th>${cols.map(([, nome]) => `<th class="r">${nome}</th>`).join('')}<th class="r">% vendidas</th><th class="r">Contratos (${esc(periodoTxt())})</th></tr></thead>
+    <tbody>${emps.map(e => `<tr><td>${esc(e.nome)}</td><td class="r">${num(e.c.tot)}</td>${cols.map(([k]) => `<td class="r">${num(e.c[k])}</td>`).join('')}<td class="r">${pct(e.c.vend, e.c.tot)}</td><td class="r">${num(contratos(e.us).length)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td class="r">${num(t.tot)}</td>${cols.map(([k]) => `<td class="r">${num(t[k])}</td>`).join('')}<td class="r">${pct(t.vend, t.tot)}</td><td class="r">${num(tc)}</td></tr></tfoot></table></div>`;
+}
+function tabUnidades(l){
+  const us = l.slice().sort((a, b) => natural(nomeBloco(a.bloco), nomeBloco(b.bloco)) || natural(a.un, b.un));
+  const br = d => d ? d.split('-').reverse().join('/') : '';
+  return `<div class="rol"><table><thead><tr><th>Bloco</th><th>Unidade</th><th class="r">Medida (m²)</th><th>Status</th><th>Situação</th><th>Data base</th></tr></thead>
+    <tbody>${us.map(u => `<tr><td>${esc(nomeBloco(u.bloco))}</td><td>${esc(u.un)}</td><td class="r">${u.med === '' ? '' : esc(typeof u.med === 'number' ? u.med.toLocaleString('pt-BR') : u.med)}</td>
+      <td><i class="q" style="background:var(--${u.st});margin-right:6px"></i>${esc(u.stx)}</td><td>${esc(u.sitx)}</td><td>${br(u.base)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ---------- eventos ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-emp]');
+  if (b) { SEL = b.dataset.emp; desenhar(); scrollTo({ top:0 }); const f = $('emps').querySelector('[aria-current="true"]'); if (f) f.focus({ preventScroll:true }); }
+});
+$('pi').onchange = $('pf').onchange = () => { PI = $('pi').value; PF = $('pf').value; if (PI && PF && PI > PF) [PI, PF] = [PF, PI]; desenhar(); };
+$('limpar').onclick = () => { PI = PF = ''; $('pi').value = $('pf').value = ''; desenhar(); };
+function mostrarDica(el, x, y, linhas){
+  const c = $('dica'); if (!el && !linhas) { c.classList.add('hidden'); return; }
+  c.replaceChildren(...(linhas || el.dataset.dica.split('\n')).map(t => Object.assign(document.createElement('div'), { textContent:t })));
+  c.classList.remove('hidden');
+  c.style.left = Math.max(8, Math.min(x + 14, innerWidth - c.offsetWidth - 8)) + 'px'; c.style.top = Math.max(8, Math.min(y + 14, innerHeight - c.offsetHeight - 8)) + 'px';
+}
+document.addEventListener('pointermove', e => {
+  const h = e.target.closest('.hov');
+  if (h) { const g = h.parentNode, r = g.getBoundingClientRect(), n = SERIE.length;
+    const c = cursor(g, Math.round((e.clientX - r.left) / r.width * (n - 1)));
+    if (c) mostrarDica(null, e.clientX, e.clientY, c.linhas); return; }
+  document.querySelectorAll('.graf').forEach(g => { if (!g.querySelector('.cur.hidden')) cursor(g, null); });
+  mostrarDica(e.target.closest('[data-dica]'), e.clientX, e.clientY);
+});
+document.addEventListener('keydown', e => {
+  const h = e.target.closest && e.target.closest('.hov'); if (!h || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault(); const g = h.parentNode, i = g.dataset.i == null ? SERIE.length - 1 : +g.dataset.i;
+  const c = cursor(g, e.key === 'Home' ? 0 : e.key === 'End' ? SERIE.length - 1 : i + (e.key === 'ArrowLeft' ? -1 : 1));
+  if (c) mostrarDica(null, c.x, c.y, c.linhas);
+});
+document.addEventListener('focusin', e => { const el = e.target.closest('[data-dica]'); if (el && el.matches(':focus-visible')) { const r = el.getBoundingClientRect(); mostrarDica(el, r.left, r.top); } });
+document.addEventListener('focusout', e => { if (e.target.closest('.hov')) cursor(e.target.parentNode, null); else mostrarDica(null); });
+
+carregar();
+</script>
+</body>
+</html>
