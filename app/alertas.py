@@ -92,7 +92,9 @@ def datas(it: dict) -> dict:
 
 
 def pessoas(it: dict) -> list[str]:
-    return [p.strip() for p in str(it.get("pessoas") or "").split(",") if p.strip()]
+    """Responsáveis do item ("A, B") mais os sub-responsáveis (lista), sem repetir."""
+    lista = str(it.get("pessoas") or "").split(",") + [str(p) for p in it.get("subResp") or []]
+    return list(dict.fromkeys(p.strip() for p in lista if p.strip()))
 
 
 def ler_base() -> dict:
