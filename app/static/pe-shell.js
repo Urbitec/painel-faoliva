@@ -33,7 +33,7 @@
     document.head.appendChild(css);
     var d = document.createElement('div'); d.className = 'pe-user';
     var nome = (PE.nome || PE.usuario).split(' ').slice(0, 2).join(' ');
-    d.innerHTML = '<span class="nm"><b></b></span><span class="pf"></span>' + (PE.admin() ? '<a href="/admin">Admin</a>' : '') + '<a href="/logout">Sair</a>';
+    d.innerHTML = '<span class="nm"><b></b></span><span class="pf"></span>' + (PE.admin() || PE.verAdmin ? '<a href="/admin">Admin</a>' : '') + '<a href="/logout">Sair</a>';
     d.querySelector('b').textContent = nome; d.querySelector('.pf').textContent = PE.perfilNome; if (!PE.perfilNome) d.querySelector('.pf').remove();
     var head = document.querySelector('header .head');
     if (head) {

@@ -135,7 +135,7 @@ def pagina_admin(request: Request):
     u = auth.usuario_atual(request)
     if not u:
         return RedirectResponse("/login?next=/admin")
-    if u["perfil"] != "admin":
+    if u["perfil"] not in ("admin", "gestor"):
         return RedirectResponse("/")
     return _html_estatico("admin.html")
 
@@ -197,7 +197,8 @@ def boot_js(request: Request, p: str = ""):
     dados = {
         "usuario": u["username"], "nome": u["nome"], "master": master, "painel": p,
         "perfil": nivel, "nivel": nivel,          # perfil: nome antigo, painéis mais velhos leem este
-        "perfilNome": "Master" if master else "Diretoria" if u["perfil"] == "diretoria" else "",
+        "perfilNome": {"admin": "Master", "diretoria": "Diretoria", "gestor": "Gestor"}.get(u["perfil"], ""),
+        "verAdmin": u["perfil"] in ("admin", "gestor"),   # link do Admin no portal
         "avisarLeitura": p == "pps",              # o PPS deixa digitar sem permissão; os outros já travam a edição
         "inatividadeMin": config.INATIVIDADE_MIN,
     }
@@ -386,8 +387,8 @@ def api_restauracao_desfazer(rid: int, request: Request):
 
 # ---------------- administração ----------------
 
-def _admin(request: Request):
-    return auth.exigir(request, "admin")
+def _admin(request: Request):   # Master e Gestor
+    return auth.exigir(request, "gestor")
 
 
 @app.get("/api/admin/acessos")
@@ -449,7 +450,8 @@ def adm_painel_ativar(key: str, vid: int, request: Request):
 
 @app.get("/api/admin/exportar/{area}")
 def adm_exportar(area: str, request: Request):
-    _admin(request)
+    if area in acessos.areas_sem_acesso(_admin(request)):   # Gestor: área fechada continua fechada
+        raise HTTPException(403, "Seu perfil não tem permissão para isso.")
     from . import exportar
     try:
         nome, dados = exportar.exportar(area)
@@ -518,7 +520,8 @@ def adm_kv(request: Request):
 
 @app.get("/api/admin/kv/baixar")
 def adm_kv_baixar(request: Request, banco: str, store: str, chave: str):
-    _admin(request)
+    if acessos.nivel_banco(_admin(request), banco) == "nenhum":   # Gestor: dados de área fechada continuam fechados
+        raise HTTPException(403, "Seu perfil não tem permissão para isso.")
     valor, ver = kv.ler(banco, store, chave)
     if valor is None:
         raise HTTPException(404)

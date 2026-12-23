@@ -13,6 +13,8 @@ A linha da pessoa na tabela acessos é a exceção e vale mais que o grupo. Orde
 A senha é a da rede (AD): quem não está aqui entra no primeiro login
 como Somente leitura em tudo; para tirar, Bloqueado. Master (usuarios.perfil = 'admin') abre o Admin do portal:
 acessos, versões e painéis ocultos. O nível nos módulos é à parte, mesmo para o Master.
+Gestor (usuarios.perfil = 'gestor'): abre o Admin e muda tudo nele, menos tornar alguém Master ou mexer no perfil
+de um Master; nos painéis é uma pessoa comum (áreas fechadas e painéis ocultos continuam escondidos).
 
 Painel novo que não está em MODULOS: só leitura, e Master grava. Para liberar, inclua aqui.
 Planning Board ("todo") também fecha por padrão, mas o card de Planejamento continua.
@@ -61,7 +63,7 @@ MODULOS = [
     {"id": "financeiro", "nome": "Financeiro", "area": "Financeiro", "editor": None, "area_id": "financeiro", "padrao": "nenhum",
      "paineis": [], "bancos": []},
 ]
-PERFIS = ("leitor", "diretoria", "admin")       # usuarios.perfil: comum, Diretoria, Master
+PERFIS = ("leitor", "diretoria", "gestor", "admin")   # usuarios.perfil: comum, Diretoria, Gestor, Master
 NIVEIS = ("nenhum", "leitor", "editor", "admin")
 ORDEM = {n: i - 1 for i, n in enumerate(NIVEIS)}     # nenhum -1, leitor 0, editor 1, admin 2
 POR_ID = {m["id"]: m for m in MODULOS}
@@ -96,6 +98,11 @@ def _definidos(c, username: str) -> dict:
     d.update({r.modulo: r.nivel for r in c.execute(select(A.c.modulo, A.c.nivel).where(A.c.username == username))
               if r.nivel in NIVEIS})
     return d
+
+
+def _perfil(username: str) -> str | None:
+    with engine.connect() as c:
+        return c.execute(select(U.c.perfil).where(U.c.username == username)).scalar()
 
 
 def _nivel(u: dict, modulo: dict | None) -> str:
@@ -208,8 +215,10 @@ def salvar(username: str, dados: dict, quem: str) -> None:
     if grupos is not None and (not isinstance(grupos, list)
                                or not all(isinstance(g, int) and not isinstance(g, bool) for g in grupos)):
         raise ErroAcesso("Grupos inválidos.")
-    if username == quem and (dados.get("perfil", "admin") != "admin" or dados.get("ativo") is False):
-        raise ErroAcesso("Você não pode tirar o seu próprio acesso de Master nem bloquear o seu usuário.")
+    if username == quem and (dados.get("perfil", "admin") not in ("admin", _perfil(quem)) or dados.get("ativo") is False):
+        raise ErroAcesso("Você não pode mudar o seu próprio perfil nem bloquear o seu usuário.")
+    if _perfil(quem) != "admin" and "perfil" in dados and "admin" in (dados["perfil"], _perfil(username)):
+        raise ErroAcesso("Só um Master pode tornar alguém Master ou mudar o perfil de um Master.")
     valores = {}
     if "nome" in dados:
         valores["nome"] = str(dados["nome"] or "").strip()[:200] or username
@@ -322,7 +331,8 @@ def carregar(caminho: str, simular: bool = False) -> dict:
         tx = c.begin()
         existentes = {r.username: r.perfil for r in c.execute(select(U.c.username, U.c.perfil)).all()}
         for p in pessoas:   # Diretoria se marca no Admin; a planilha não tira
-            perfil = "admin" if p["master"] else "diretoria" if existentes.get(p["username"]) == "diretoria" else "leitor"
+            antes = existentes.get(p["username"])   # Diretoria e Gestor se marcam no Admin; a planilha não tira
+            perfil = "admin" if p["master"] else antes if antes in ("diretoria", "gestor") else "leitor"
             if p["username"] in existentes:
                 c.execute(U.update().where(U.c.username == p["username"]).values(perfil=perfil, ativo=True))
                 res["atualizados"].append(p["username"])
@@ -335,7 +345,7 @@ def carregar(caminho: str, simular: bool = False) -> dict:
         na_planilha = {p["username"] for p in pessoas}
         for un, perfil in existentes.items():
             if un not in na_planilha:   # fora da planilha: Somente leitura em tudo (bloquear é à mão, em Acessos)
-                c.execute(U.update().where(U.c.username == un).values(perfil="diretoria" if perfil == "diretoria" else "leitor"))
+                c.execute(U.update().where(U.c.username == un).values(perfil=perfil if perfil in ("diretoria", "gestor") else "leitor"))
                 c.execute(A.delete().where(A.c.username == un))
                 res["fora"].append(un)
         tx.rollback() if simular else tx.commit()

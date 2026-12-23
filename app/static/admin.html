@@ -139,7 +139,7 @@ const nvNome = (m, n) => (NV(m).find(x => x[0] === n) || [n, n])[1];
 const redesenhar = async () => { const y = scrollY; await TELAS[aba](); scrollTo(0, y); };   // sem o "carregando": não perde a rolagem
 TELAS.acessos = async () => {
   const { modulos, grupos, usuarios } = await api('GET', '/api/admin/acessos');
-  const PF = [['leitor', 'Comum'], ['diretoria', 'Diretoria'], ['admin', 'Master']];
+  const PF = [['leitor', 'Comum'], ['diretoria', 'Diretoria'], ['gestor', 'Gestor'], ['admin', 'Master']];
   const sel = (u, m) => { const n = u.niveis[m.id], e = u.excecoes[m.id] || '';
     const pri = (u.pelo_grupo.includes(m.id) ? 'Grupo: ' : 'Padrão: ') + nvNome(m, u.base[m.id]);
     return `<select data-u="${esc(u.username)}" data-m="${m.id}" data-n="${n}" data-antes="${e}"${e ? ' class="exc" title="Exceção desta pessoa (vale mais que o grupo)"' : ''} aria-label="${esc(m.nome)} de ${esc(u.nome)}">
@@ -189,7 +189,8 @@ TELAS.acessos = async () => {
   });
   $$('select[data-perfil]').forEach(s => s.onchange = async () => {
     const quem = s.dataset.perfil, aviso = { admin: `Tornar ${quem} Master? A pessoa passa a abrir esta tela e mudar os acessos de todos.`,
-      diretoria: `Tornar ${quem} Diretoria? A pessoa passa a abrir todas as áreas, inclusive Comercial e Financeiro, como Somente leitura.` }[s.value];
+      diretoria: `Tornar ${quem} Diretoria? A pessoa passa a abrir todas as áreas, inclusive Comercial e Financeiro, como Somente leitura.`,
+      gestor: `Tornar ${quem} Gestor? A pessoa passa a abrir esta tela e mudar os acessos, mas nos painéis continua como pessoa comum (sem Comercial e Financeiro).` }[s.value];
     if ((aviso || s.dataset.antes === 'admin') && !confirm(aviso || `Tirar o Master de ${quem}?`)) { s.value = s.dataset.antes; return; }
     try { await salvar(quem, { perfil: s.value }); s.dataset.antes = s.value; s.closest('tr').classList.toggle('dir', s.value === 'diretoria'); }
     catch (e) { s.value = s.dataset.antes; toast(e.message, true); }

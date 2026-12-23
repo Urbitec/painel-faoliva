@@ -201,6 +201,18 @@ if TestClient:
     assert m.put(f"/api/admin/grupos/{gid}", json={"niveis": {"x": "editor"}}).status_code == 400
     assert v.post("/api/admin/grupos", json={"nome": "X"}).status_code == 403 and v.delete(f"/api/admin/grupos/{gid}").status_code == 403
     assert m.delete(f"/api/admin/grupos/{gid}").status_code == 200
+    # Gestor: abre e muda o Admin, mas não vê as áreas fechadas nem mexe em Master
+    assert m.put("/api/admin/acessos/gestor.teste", json={"nome": "Gestor", "perfil": "gestor"}).status_code == 200
+    gs = entrar("gestor.teste")
+    assert gs.get("/admin", follow_redirects=False).status_code == 200 and gs.get("/api/admin/acessos").status_code == 200
+    assert '"verAdmin": true' in gs.get("/api/boot.js").text and '"master": false' in gs.get("/api/boot.js").text
+    assert '"verAdmin": false' in a.get("/api/boot.js").text
+    assert not {"comercial", "financeiro"} & {x["id"] for x in gs.get("/api/portal").json()}
+    assert gs.put("/api/admin/acessos/sara.silva", json={"niveis": {"pps": "leitor"}}).status_code == 200
+    assert gs.put("/api/admin/acessos/sara.silva", json={"perfil": "admin"}).status_code == 400
+    assert gs.put("/api/admin/acessos/helio.pereira", json={"perfil": "leitor"}).status_code == 400
+    assert gs.put("/api/admin/acessos/gestor.teste", json={"perfil": "admin"}).status_code == 400
+    assert gs.get("/api/admin/exportar/comercial").status_code == 403 and m.get("/api/admin/exportar/comercial").status_code == 400
     print("rotas: ok")
 else:
     print("rotas: puladas (sem httpx)")

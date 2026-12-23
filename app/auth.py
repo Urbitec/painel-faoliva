@@ -15,7 +15,7 @@ from .db import engine, usuarios
 
 log = logging.getLogger("painel.auth")
 
-ORDEM = {"leitor": 0, "admin": 2}   # perfil global: admin = Master
+ORDEM = {"leitor": 0, "gestor": 1, "admin": 2}   # perfil global: admin = Master; gestor = abre o Admin, mas não as áreas fechadas
 
 # Tentativas de login erradas por usuário: freia quem chuta senha e evita travar a conta no AD.
 # Fica na memória do processo: o serviço roda com 1 worker. Se aumentar os workers, o limite multiplica —
