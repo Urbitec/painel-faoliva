@@ -450,8 +450,7 @@ def adm_painel_ativar(key: str, vid: int, request: Request):
 
 @app.get("/api/admin/exportar/{area}")
 def adm_exportar(area: str, request: Request):
-    if area in acessos.areas_sem_acesso(_admin(request)):   # Gestor: área fechada continua fechada
-        raise HTTPException(403, "Seu perfil não tem permissão para isso.")
+    _admin(request)
     from . import exportar
     try:
         nome, dados = exportar.exportar(area)
@@ -520,8 +519,7 @@ def adm_kv(request: Request):
 
 @app.get("/api/admin/kv/baixar")
 def adm_kv_baixar(request: Request, banco: str, store: str, chave: str):
-    if acessos.nivel_banco(_admin(request), banco) == "nenhum":   # Gestor: dados de área fechada continuam fechados
-        raise HTTPException(403, "Seu perfil não tem permissão para isso.")
+    _admin(request)
     valor, ver = kv.ler(banco, store, chave)
     if valor is None:
         raise HTTPException(404)

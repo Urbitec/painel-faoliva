@@ -212,7 +212,7 @@ if TestClient:
     assert gs.put("/api/admin/acessos/sara.silva", json={"perfil": "admin"}).status_code == 400
     assert gs.put("/api/admin/acessos/helio.pereira", json={"perfil": "leitor"}).status_code == 400
     assert gs.put("/api/admin/acessos/gestor.teste", json={"perfil": "admin"}).status_code == 400
-    assert gs.get("/api/admin/exportar/comercial").status_code == 403 and m.get("/api/admin/exportar/comercial").status_code == 400
+    assert gs.get("/api/admin/exportar/comercial").status_code == 400   # baixar pode (a área ainda não tem painéis)
     print("rotas: ok")
 else:
     print("rotas: puladas (sem httpx)")
