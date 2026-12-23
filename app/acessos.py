@@ -37,9 +37,9 @@ from sqlalchemy import select
 from .db import acessos as A, engine, grupos as G, usuarios as U, usuarios_grupos as UG
 
 MODULOS = [
-    {"id": "orcamento", "nome": "3 quadros", "area": "Orçamento/Custo", "editor": None,
-     "paineis": ["custo", "fluxo", "comparativo"],
-     "bancos": ["faoliva-custo", "faoliva-painel", "faoliva-comparativo-bd", "faoliva-fluxo-base"]},
+    {"id": "orcamento", "nome": "4 quadros", "area": "Orçamento/Custo", "editor": None,
+     "paineis": ["custo", "fluxo", "comparativo", "indices"],
+     "bancos": ["faoliva-custo", "faoliva-painel", "faoliva-comparativo-bd", "faoliva-fluxo-base", "fa_oliva_indices"]},
     {"id": "plan", "nome": "Painel de Planejamento", "area": "Planejamento", "editor": None,
      "paineis": ["plan"], "bancos": ["faoliva_planejamento"]},
     {"id": "pps", "nome": "Planejamento Semanal PPS", "area": "Planejamento", "editor": "Planejamento/Apontamento",
