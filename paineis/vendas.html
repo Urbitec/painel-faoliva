@@ -39,12 +39,12 @@ main{padding-bottom:40px}
 .kpi .v{font-size:27px;font-weight:800;letter-spacing:-.01em;margin-top:3px;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
 .kpi .d{font-size:12.5px;color:var(--muted);margin-top:3px}
 .q{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
-.duas{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
 .leg{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin-bottom:12px}
 .leg span{display:flex;align-items:center;gap:6px}
 /* barras empilhadas (por empreendimento / por bloco) */
 .bars{display:grid;gap:2px}
-.bar{display:grid;grid-template-columns:minmax(110px,230px) minmax(0,1fr) 64px;align-items:center;gap:12px;background:none;border:0;padding:6px;border-radius:8px;text-align:left;font-size:12.5px;color:var(--ink-2);width:100%;min-height:32px}
+.bar{display:grid;grid-template-columns:minmax(70px,40%) minmax(0,1fr) 48px;align-items:center;gap:12px;background:none;border:0;padding:6px;border-radius:8px;text-align:left;font-size:12.5px;color:var(--ink-2);width:100%;min-height:32px}
 button.bar:hover{background:var(--soft)}
 .bar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar .tr{height:14px;display:flex;gap:2px}
@@ -88,11 +88,11 @@ details{margin-top:14px}summary{font-size:12.5px;font-weight:700;color:var(--ink
 #dica{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:8px 11px;font-size:12px;line-height:1.55;box-shadow:var(--sh-h);max-width:320px}
 #dica div:first-child{font-weight:700}
 #estado{padding:80px 24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:14px;align-items:center}
-@media (max-width:1100px){.duas,.abre{grid-template-columns:1fr}}
+@media (max-width:1100px){.tres,.abre{grid-template-columns:1fr}}
 @media (max-width:900px){.abre .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.in{padding:0 14px}.topo{position:static}.lay{grid-template-columns:1fr}
   #emps{position:static;flex-direction:row;overflow-x:auto;max-height:none}#emps button{white-space:nowrap}#emps .todos{border-bottom:0;margin:0}
   .kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.kpi{padding:12px}.kpi .v{font-size:21px}
-  .bar{grid-template-columns:minmax(90px,140px) minmax(0,1fr) 56px;gap:8px}.graf{height:200px}}
+  .bar{gap:8px}.graf{height:200px}}
 </style>
 </head>
 <body>
@@ -142,6 +142,8 @@ function dia(v){
   if (/^\d{5}(\.\d+)?$/.test(s)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+s) * 864e5).toISOString().slice(0, 10);
   return null;
 }
+/* metragem: número da planilha, ou texto "87,2" / "1.234,5" / "87.2" */
+const m2 = v => { const n = typeof v === 'number' ? v : /,/.test(v) ? parseFloat(String(v).replace(/\./g, '').replace(',', '.')) : parseFloat(v); return n > 0 ? n : null; };
 const col = (r, ...ns) => { for (const n of ns) if (r[n] != null && r[n] !== '') return r[n]; return ''; };
 
 /* empreendimentos do painel (os do menu do Looker do Comercial), com o logo da capa em /static/empreendimentos/
@@ -172,7 +174,7 @@ async function carregar(){
     const b = await ler('linhas');
     if (!b || !b.linhas || !b.linhas.length) return avisar('Ainda não há dados. O fluxo do n8n precisa enviar a planilha do Comercial.');
     U = b.linhas.map(r => ({ emp:doPainel(col(r, 'Empreendimento')), bloco:col(r, 'Bloco'), un:col(r, 'Unidade'),
-      med:col(r, 'Medida Apt'), stx:col(r, 'Status'), st:status(col(r, 'Status')), sitx:col(r, 'Situacao', 'Situação'), sit:situacao(col(r, 'Situacao', 'Situação')),
+      med:col(r, 'Medida Apt'), m2:m2(col(r, 'Medida Apt')), stx:col(r, 'Status'), st:status(col(r, 'Status')), sitx:col(r, 'Situacao', 'Situação'), sit:situacao(col(r, 'Situacao', 'Situação')),
       lanc:dia(col(r, 'Data Lancamento', 'Data Lançamento')), base:dia(col(r, 'Data Base')) })).filter(u => u.emp);
     if (!U.length) return avisar('A planilha chegou, mas nenhum empreendimento dela está na lista do painel. Chame a TI.');
     ATU = b.atualizado_em || '';
@@ -228,12 +230,13 @@ function desenhar(){
       ${kpi('vend', 'Vendidas', num(c.vend), pct(c.vend, c.tot) + ' das unidades')}
       ${kpi('', 'Contratos assinados', num(ct.length), periodoTxt())}
     </div></div>
-    <div class="g duas">
+    <div class="g tres">
       <section class="card"><h2>${SEL ? 'Unidades por bloco' : 'Unidades por empreendimento'}</h2>
         <p class="sub">${SEL ? 'Situação das unidades de cada bloco.' : 'Situação das unidades de cada empreendimento. Clique num empreendimento para abrir.'}</p>
         ${legenda(ST, k => c[k])}${barras(grupos, !SEL)}
         ${c.out ? `<p class="sub" style="margin:10px 0 0">Outros: status que o painel não reconhece (${esc([...new Set(L.filter(u => u.st === 'out').map(u => u.stx || '(vazio)'))].slice(0, 6).join(', '))}).</p>` : ''}
       </section>
+      <section class="card"><h2>Vendas por metragem</h2>${porMetragem(L)}</section>
       <section class="card"><h2>Situação dos contratos</h2><p class="sub">Unidades com contrato, pela situação na planilha.</p>${sits(L)}</section>
     </div>
     <section class="card"><h2>Contratos assinados por mês</h2>
@@ -253,6 +256,18 @@ function barras(grupos, clicavel){
     return `<${tag} class="bar"${clicavel ? ` data-emp="${esc(g.nome)}"` : ' tabindex="0"'} ${d}><span class="nm">${esc(g.nome)}</span>
       <span class="tr" style="width:${c.tot / max * 100}%">${ST.filter(([k]) => c[k]).map(([k]) => `<i style="flex:${c[k]} 1 0;background:var(--${k})"></i>`).join('')}</span>
       <span class="t">${num(c.tot)}</span></${tag}>`; }).join('')}</div>`;
+}
+/* uma barra por metragem (Medida Apt); mais de 8 metragens diferentes viram faixas "300 a 400 m²" */
+function porMetragem(l){
+  const com = l.filter(u => u.m2 != null), sem = l.length - com.length, r2 = v => Math.round(v * 100) / 100;
+  const fmt = v => v.toLocaleString('pt-BR', { maximumFractionDigits:2 }), vs = [...new Set(com.map(u => r2(u.m2)))].sort((a, b) => a - b);
+  if (!vs.length) return '<p class="sub">Situação das unidades de cada metragem.</p><p class="vazio">A planilha não tem a metragem destas unidades.</p>';
+  const passo = vs.length <= 8 ? 0 : [5, 10, 20, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000].find(p => Math.floor(vs[vs.length - 1] / p) - Math.floor(vs[0] / p) < 8) || 1e5;
+  const faixa = v => Math.floor(v / passo) * passo;
+  const gs = agrupar(com, u => passo ? faixa(u.m2) : r2(u.m2)).sort((a, b) => a.nome - b.nome)
+    .map(g => ({ ...g, nome:passo ? `${fmt(g.nome)} a ${fmt(g.nome + passo)} m²` : fmt(g.nome) + ' m²' }));
+  return `<p class="sub">Situação das unidades de cada ${passo ? 'faixa de metragem' : 'metragem'} (Medida Apt).</p>${legenda(ST, k => contar(com)[k])}${barras(gs, false)}
+    ${sem ? `<p class="sub" style="margin:10px 0 0">${num(sem)} ${sem > 1 ? 'unidades' : 'unidade'} sem metragem na planilha.</p>` : ''}`;
 }
 function sits(l){
   const n = {}; SIT.forEach(([k]) => n[k] = 0); let tot = 0;
