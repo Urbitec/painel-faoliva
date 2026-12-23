@@ -210,6 +210,14 @@ journalctl -u painel-alertas -n 50                          # log das execuçõe
 
 Tela **Admin → Alertas por e-mail**: próximos 15 dias, quem está sem e-mail, enviados e "Rodar agora".
 
+### Comercial (Vendas)
+
+A planilha do Comercial é **privada** (sem link público). O n8n, que já tem acesso ao Google, lê a planilha e manda
+as linhas para `POST /api/comercial/receber` com o cabeçalho `X-Painel-Token: <COMERCIAL_TOKEN do .env>`; corpo
+`[{"coluna": valor, ...}, ...]`. Mande só as colunas que o painel usa. Sem `COMERCIAL_TOKEN` a rota fica desligada.
+A base fica no banco `faoliva-comercial`, que só abre para quem tem Comercial (e Diretoria). Se vierem menos de 90%
+das linhas que a base já tem, nada muda (`?forcar=1` aceita).
+
 ### Custos e Indicadores de TI
 
 O n8n puxa as notas do MEGA para uma planilha Google. De hora em hora (`deploy/painel-ti.timer`) o servidor

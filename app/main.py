@@ -2,6 +2,7 @@
 
 Portal dos painéis da Engenharia com login do AD, acesso por módulo e dados guardados no servidor.
 """
+import hmac
 import json
 import logging
 import mimetypes
@@ -17,7 +18,7 @@ from sqlalchemy import desc, func, select
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import acessos, auth, bundle, config, congelados, kv, modulos
+from . import acessos, auth, bundle, comercial, config, congelados, kv, modulos
 from .db import init, kv as kv_t, kv_log, engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -383,6 +384,23 @@ def api_restauracao_desfazer(rid: int, request: Request):
         raise HTTPException(404, str(e)) from e
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
+
+
+# ---------------- Comercial: o n8n manda as linhas da planilha (app/comercial.py) ----------------
+
+@app.post("/api/comercial/receber")
+def comercial_receber(request: Request, corpo=Body(...), forcar: bool = False):
+    if not config.COMERCIAL_TOKEN:
+        raise HTTPException(503, "Rota desligada: falta COMERCIAL_TOKEN no .env do servidor.")
+    if not hmac.compare_digest(request.headers.get("x-painel-token", "").encode(), config.COMERCIAL_TOKEN.encode()):
+        log.warning("comercial: envio com token errado de %s", request.client.host if request.client else "?")
+        raise HTTPException(401, "Token inválido.")
+    try:
+        msg = comercial.receber(corpo, forcar)
+    except comercial.ErroComercial as e:
+        raise HTTPException(400, str(e)) from e
+    log.info("comercial: %s", msg)
+    return {"ok": True, "mensagem": msg}
 
 
 # ---------------- administração ----------------

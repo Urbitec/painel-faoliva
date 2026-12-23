@@ -56,3 +56,6 @@ GESTAO_ITENS_PLANILHA_URL = os.getenv("GESTAO_ITENS_PLANILHA_URL", "").strip()
 # botão "Atualizar do Mega": Webhook do fluxo do n8n (roda a view e regrava a aba) e o token que ele confere
 GESTAO_ITENS_N8N_URL = os.getenv("GESTAO_ITENS_N8N_URL", "").strip()
 GESTAO_ITENS_N8N_TOKEN = os.getenv("GESTAO_ITENS_N8N_TOKEN", "").strip()
+
+# Painel de Vendas (app/comercial.py): chave que o n8n manda em X-Painel-Token ao enviar as linhas. Vazio = rota desligada
+COMERCIAL_TOKEN = os.getenv("COMERCIAL_TOKEN", "").strip()
