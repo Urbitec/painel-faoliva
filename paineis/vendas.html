@@ -28,7 +28,13 @@ main{padding-bottom:40px}
 .card h2{font-size:15px;font-weight:800}
 .card .sub{font-size:12.5px;color:var(--muted);margin:2px 0 14px}
 .g{display:grid;gap:16px;align-items:start}#tela>*+*{margin-top:16px}
-.kpis{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.abre{grid-template-columns:260px minmax(0,1fr);align-items:stretch}.abre .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.capa{display:flex;align-items:center;justify-content:center;padding:16px;min-height:120px;background:#1F242B;border-color:#1F242B}
+.capa.claro{background:var(--card);border-color:var(--line)}
+.capa img{display:block;max-width:100%;max-height:120px;object-fit:contain}
+.capa b{font-size:20px;font-weight:800;text-align:center;color:#fff}.capa.claro b{color:var(--ink)}
+.fora{font-size:11.5px;color:var(--muted);padding:8px 10px 4px;border-top:1px solid var(--line);margin-top:4px;line-height:1.5}
 .kpi{padding:15px 18px}
 .kpi .l{font-size:12.5px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:7px}
 .kpi .v{font-size:27px;font-weight:800;letter-spacing:-.01em;margin-top:3px;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -83,8 +89,8 @@ details{margin-top:14px}summary{font-size:12.5px;font-weight:700;color:var(--ink
 #dica{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:8px 11px;font-size:12px;line-height:1.55;box-shadow:var(--sh-h);max-width:320px}
 #dica div:first-child{font-weight:700}
 #estado{padding:80px 24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:14px;align-items:center}
-@media (max-width:1100px){.duas{grid-template-columns:1fr}}
-@media (max-width:900px){.in{padding:0 14px}.topo{position:static}.lay{grid-template-columns:1fr}
+@media (max-width:1100px){.duas,.abre{grid-template-columns:1fr}}
+@media (max-width:900px){.abre .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.in{padding:0 14px}.topo{position:static}.lay{grid-template-columns:1fr}
   #emps{position:static;flex-direction:row;overflow-x:auto;max-height:none}#emps button{white-space:nowrap}#emps .todos{border-bottom:0;margin:0}
   .kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.kpi{padding:12px}.kpi .v{font-size:21px}
   .bar{grid-template-columns:minmax(90px,140px) minmax(0,1fr) 56px;gap:8px}.graf{height:200px}}
@@ -139,6 +145,21 @@ function dia(v){
 }
 const col = (r, ...ns) => { for (const n of ns) if (r[n] != null && r[n] !== '') return r[n]; return ''; };
 
+/* empreendimentos do painel (os do menu do Looker do Comercial), com a imagem de capa em /static/empreendimentos/
+   e o fundo dela ('claro' para logo escuro). Linha da planilha entra se o nome começa por um destes (sem acento, sem
+   maiúscula): "Life Residencial" -> Life, "Mirante dos Ipês 60350 / (Parc) 438921" -> Mirante dos Ipês. O resto fica de fora. */
+const EMPS = [['Belong', 'belong.png'], ['Best View', 'best-view.png'], ['Bosque das Sapucaias', 'bosque-das-sapucaias.png'],
+  ['Chronos', 'chronos.png'], ['Conquista Agapeama', 'conquista-agapeama.png', 'claro'], ['Giardino', 'giardino.png', 'claro'],
+  ['Harmonia', 'harmonia.png'], ['Jardim Conquista', 'jardim-conquista.png', 'claro'], ['Life', 'life.png', 'claro'],
+  ['Mirante dos Ipês', 'mirante-dos-ipes.png', 'claro'], ['Monte Bianco A', 'monte-bianco.png'], ['Monte Bianco B', 'monte-bianco.png'],
+  ['Odeon', 'odeon.png'], ['Quinta do Pinhal', 'quinta-do-pinhal.png', 'claro'], ['Paraíso', 'paraiso.png', 'claro'], ['Sintonia', 'sintonia.png'],
+  ['Square', 'square.png', 'claro'], ['Terraço Vila Bela', 'terraco-vila-bela.png'], ['Torres de Itu', 'torres-de-itu.png', 'claro'],
+  ['Vila Preciosa', 'vila-preciosa.png', 'claro'], ['Vila Triunfo', 'vila-triunfo.png']];
+const CAPA = { '': ['/static/logo.png', 'claro'] };   // F A Oliva
+EMPS.forEach(([nome, img, fundo]) => CAPA[nome] = ['/static/empreendimentos/' + img, fundo || '']);
+const ALVO = EMPS.map(([nome]) => ({ nome, k:sem(nome) })).sort((a, b) => b.k.length - a.k.length);   // o nome mais longo ganha
+const doPainel = e => { const x = sem(e), a = ALVO.find(a => x.startsWith(a.k) && !/[a-z0-9]/.test(x.charAt(a.k.length))); return a ? a.nome : null; };
+
 let U = [], ATU = '', SEL = '', PI = '', PF = '';
 
 /* ---------- dados: base que o n8n manda ao servidor (banco faoliva-comercial) ---------- */
@@ -151,9 +172,10 @@ async function carregar(){
   try {
     const b = await ler('linhas');
     if (!b || !b.linhas || !b.linhas.length) return avisar('Ainda não há dados. O fluxo do n8n precisa enviar a planilha do Comercial.');
-    U = b.linhas.map(r => ({ emp:String(col(r, 'Empreendimento')).trim() || '(sem empreendimento)', bloco:col(r, 'Bloco'), un:col(r, 'Unidade'),
+    U = b.linhas.map(r => ({ emp:doPainel(col(r, 'Empreendimento')), bloco:col(r, 'Bloco'), un:col(r, 'Unidade'),
       med:col(r, 'Medida Apt'), stx:col(r, 'Status'), st:status(col(r, 'Status')), sitx:col(r, 'Situacao', 'Situação'), sit:situacao(col(r, 'Situacao', 'Situação')),
-      lanc:dia(col(r, 'Data Lancamento', 'Data Lançamento')), base:dia(col(r, 'Data Base')) }));
+      lanc:dia(col(r, 'Data Lancamento', 'Data Lançamento')), base:dia(col(r, 'Data Base')) })).filter(u => u.emp);
+    if (!U.length) return avisar('A planilha chegou, mas nenhum empreendimento dela está na lista do painel. Chame a TI.');
     ATU = b.atualizado_em || '';
     if (SEL && !U.some(u => u.emp === SEL)) SEL = '';
     $('estado').classList.add('hidden'); $('lay').classList.remove('hidden');
@@ -187,7 +209,8 @@ function desenhar(){
   $('dica').classList.add('hidden');
   const emps = agrupar(U, u => u.emp).sort((a, b) => natural(a.nome, b.nome));
   $('emps').innerHTML = `<button class="todos" data-emp="" aria-current="${!SEL}">F A Oliva <small>${num(U.length)}</small></button>`
-    + emps.map(e => `<button data-emp="${esc(e.nome)}" aria-current="${e.nome === SEL}">${esc(e.nome)} <small>${num(e.c.tot)}</small></button>`).join('');
+    + emps.map(e => `<button data-emp="${esc(e.nome)}" aria-current="${e.nome === SEL}">${esc(e.nome)} <small>${num(e.c.tot)}</small></button>`).join('')
+    + (emps.length < EMPS.length ? `<p class="fora">Sem unidades na planilha: ${esc(EMPS.map(e => e[0]).filter(n => !emps.some(e => e.nome === n)).join(', '))}</p>` : '');
   const L = SEL ? U.filter(u => u.emp === SEL) : U, c = contar(L), ct = contratos(L);
   const lanc = L.reduce((m, u) => u.lanc && (!m || u.lanc < m) ? u.lanc : m, '');
   $('titulo').textContent = SEL ? SEL : 'Vendas · F A Oliva';
@@ -196,14 +219,16 @@ function desenhar(){
 
   const kpi = (k, rotulo, v, d) => `<div class="card kpi"><div class="l">${k ? `<i class="q" style="background:var(--${k})"></i>` : ''}${rotulo}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
   const grupos = SEL ? agrupar(L, u => nomeBloco(u.bloco)).sort((a, b) => natural(a.nome, b.nome)) : agrupar(L, u => u.emp).sort((a, b) => b.c.tot - a.c.tot || natural(a.nome, b.nome));
-  $('tela').innerHTML = `<div class="g kpis">
+  const [img, fundo] = CAPA[SEL] || ['', ''], nomeCapa = SEL || 'F A Oliva';
+  $('tela').innerHTML = `<div class="g abre"><div class="card capa ${fundo}">${img ? `<img src="${img}" alt="${esc(nomeCapa)}" onerror="this.replaceWith(Object.assign(document.createElement('b'), { textContent:this.alt }))">` : `<b>${esc(nomeCapa)}</b>`}</div>
+    <div class="g kpis">
       ${kpi('', 'Unidades', num(c.tot), SEL ? `${grupos.length} ${grupos.length > 1 ? 'blocos' : 'bloco'}` : `${emps.length} empreendimentos`)}
       ${kpi('disp', 'À venda', num(c.disp), pct(c.disp, c.tot) + ' das unidades')}
       ${kpi('prop', 'Propostas', num(c.prop), pct(c.prop, c.tot) + ' das unidades')}
       ${kpi('bloq', 'Bloqueadas', num(c.bloq), pct(c.bloq, c.tot) + ' das unidades')}
       ${kpi('vend', 'Vendidas', num(c.vend), pct(c.vend, c.tot) + ' das unidades')}
       ${kpi('', 'Contratos assinados', num(ct.length), periodoTxt())}
-    </div>
+    </div></div>
     <div class="g duas">
       <section class="card"><h2>${SEL ? 'Unidades por bloco' : 'Unidades por empreendimento'}</h2>
         <p class="sub">${SEL ? 'Situação das unidades de cada bloco.' : 'Situação das unidades de cada empreendimento. Clique num empreendimento para abrir.'}</p>
