@@ -39,7 +39,7 @@ main{padding-bottom:40px}
 .kpi .v{font-size:27px;font-weight:800;letter-spacing:-.01em;margin-top:3px;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
 .kpi .d{font-size:12.5px;color:var(--muted);margin-top:3px}
 .q{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
-.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tres{grid-template-columns:repeat(3,minmax(0,1fr))}.duas{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 .leg{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin-bottom:12px}
 .leg span{display:flex;align-items:center;gap:6px}
 /* barras empilhadas (por empreendimento / por bloco) */
@@ -88,7 +88,7 @@ details{margin-top:14px}summary{font-size:12.5px;font-weight:700;color:var(--ink
 #dica{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:8px 11px;font-size:12px;line-height:1.55;box-shadow:var(--sh-h);max-width:320px}
 #dica div:first-child{font-weight:700}
 #estado{padding:80px 24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:14px;align-items:center}
-@media (max-width:1100px){.tres,.abre{grid-template-columns:1fr}}
+@media (max-width:1100px){.tres,.duas,.abre{grid-template-columns:1fr}}
 @media (max-width:900px){.abre .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.in{padding:0 14px}.topo{position:static}.lay{grid-template-columns:1fr}
   #emps{position:static;flex-direction:row;overflow-x:auto;max-height:none}#emps button{white-space:nowrap}#emps .todos{border-bottom:0;margin:0}
   .kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.kpi{padding:12px}.kpi .v{font-size:21px}
@@ -230,13 +230,13 @@ function desenhar(){
       ${kpi('vend', 'Vendidas', num(c.vend), pct(c.vend, c.tot) + ' das unidades')}
       ${kpi('', 'Contratos assinados', num(ct.length), periodoTxt())}
     </div></div>
-    <div class="g tres">
+    <div class="g ${SEL ? 'tres' : 'duas'}">
       <section class="card"><h2>${SEL ? 'Unidades por bloco' : 'Unidades por empreendimento'}</h2>
         <p class="sub">${SEL ? 'Situação das unidades de cada bloco.' : 'Situação das unidades de cada empreendimento. Clique num empreendimento para abrir.'}</p>
         ${legenda(ST, k => c[k])}${barras(grupos, !SEL)}
         ${c.out ? `<p class="sub" style="margin:10px 0 0">Outros: status que o painel não reconhece (${esc([...new Set(L.filter(u => u.st === 'out').map(u => u.stx || '(vazio)'))].slice(0, 6).join(', '))}).</p>` : ''}
       </section>
-      <section class="card"><h2>Vendas por metragem</h2>${porMetragem(L)}</section>
+      ${SEL ? `<section class="card"><h2>Vendas por metragem</h2>${porMetragem(L)}</section>` : ''}
       <section class="card"><h2>Situação dos contratos</h2><p class="sub">Unidades com contrato, pela situação na planilha.</p>${sits(L)}</section>
     </div>
     <section class="card"><h2>Contratos assinados por mês</h2>
